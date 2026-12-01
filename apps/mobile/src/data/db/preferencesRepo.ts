@@ -1,0 +1,145 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { getDatabase } from './database';
+import { enqueueSyncOperation } from './outbox';
+import type { UpsertUserPreferencesInput, UserPreferences } from './types';
+import { nowUtcIso } from './utils';
+
+const DEFAULT_PREFERENCES_ID = 'default';
+
+interface UserPreferencesRow {
+  id: string;
+  work_start_minute: number;
+  work_end_minute: number;
+  default_buffer_minutes: number;
+  timezone: string;
+  notifications_enabled: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapPreferencesRow(row: UserPreferencesRow): UserPreferences {
+  return {
+    id: row.id,
+    workStartMinute: row.work_start_minute,
+    workEndMinute: row.work_end_minute,
+    defaultBufferMinutes: row.default_buffer_minutes,
+    timezone: row.timezone,
+    notificationsEnabled: row.notifications_enabled === 1,
+    version: row.version,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function getUserPreferences(
+  id: string = DEFAULT_PREFERENCES_ID,
+  db: SQLiteDatabase = getDatabase(),
+): Promise<UserPreferences | null> {
+  const row = await db.getFirstAsync<UserPreferencesRow>(
+    'SELECT * FROM user_preferences WHERE id = ?',
+    [id],
+  );
+  return row ? mapPreferencesRow(row) : null;
+}
+
+export async function upsertUserPreferences(
+  input: UpsertUserPreferencesInput,
+  db: SQLiteDatabase = getDatabase(),
+): Promise<UserPreferences> {
+  const id = input.id ?? DEFAULT_PREFERENCES_ID;
+  let saved!: UserPreferences;
+
+  await db.withTransactionAsync(async () => {
+    const existing = await getUserPreferences(id, db);
+    const now = nowUtcIso();
+
+    if (!existing) {
+      const record: UserPreferences = {
+        id,
+        workStartMinute: input.workStartMinute ?? 540,
+        workEndMinute: input.workEndMinute ?? 1020,
+        defaultBufferMinutes: input.defaultBufferMinutes ?? 10,
+        timezone: input.timezone ?? 'UTC',
+        notificationsEnabled: input.notificationsEnabled ?? true,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await db.runAsync(
+        `INSERT INTO user_preferences (
+          id, work_start_minute, work_end_minute, default_buffer_minutes,
+          timezone, notifications_enabled, version, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          record.id,
+          record.workStartMinute,
+          record.workEndMinute,
+          record.defaultBufferMinutes,
+          record.timezone,
+          record.notificationsEnabled ? 1 : 0,
+          record.version,
+          record.createdAt,
+          record.updatedAt,
+        ],
+      );
+
+      await enqueueSyncOperation(db, {
+        entityType: 'user_preferences',
+        entityId: record.id,
+        operation: 'create',
+        payload: record,
+        clientVersion: record.version,
+        baseUpdatedAt: null,
+        timestamp: now,
+      });
+
+      saved = record;
+    } else {
+      const record: UserPreferences = {
+        id: existing.id,
+        workStartMinute: input.workStartMinute ?? existing.workStartMinute,
+        workEndMinute: input.workEndMinute ?? existing.workEndMinute,
+        defaultBufferMinutes: input.defaultBufferMinutes ?? existing.defaultBufferMinutes,
+        timezone: input.timezone ?? existing.timezone,
+        notificationsEnabled: input.notificationsEnabled ?? existing.notificationsEnabled,
+        version: existing.version + 1,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+      };
+
+      await db.runAsync(
+        `UPDATE user_preferences
+         SET work_start_minute = ?, work_end_minute = ?, default_buffer_minutes = ?,
+             timezone = ?, notifications_enabled = ?, version = ?, updated_at = ?
+         WHERE id = ?`,
+        [
+          record.workStartMinute,
+          record.workEndMinute,
+          record.defaultBufferMinutes,
+          record.timezone,
+          record.notificationsEnabled ? 1 : 0,
+          record.version,
+          record.updatedAt,
+          record.id,
+        ],
+      );
+
+      await enqueueSyncOperation(db, {
+        entityType: 'user_preferences',
+        entityId: record.id,
+        operation: 'update',
+        payload: record,
+        clientVersion: record.version,
+        baseUpdatedAt: existing.updatedAt,
+        timestamp: now,
+      });
+
+      saved = record;
+    }
+  });
+
+  return saved;
+}

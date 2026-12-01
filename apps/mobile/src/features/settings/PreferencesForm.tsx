@@ -1,0 +1,328 @@
+import { useEffect } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { z } from 'zod';
+
+import { createZodResolver } from '@/features/shared/zodValidation';
+import type { SyncConflictRecord, SyncStatus } from '@/data/sync';
+import {
+  getAndroidBatteryOptimizationGuidance,
+  type NotificationPermissionState,
+} from '@/platform/notifications';
+
+const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const preferencesSchema = z.object({
+  wakeTime: z.string().regex(HHMM_REGEX, 'Use HH:MM format'),
+  sleepTime: z.string().regex(HHMM_REGEX, 'Use HH:MM format'),
+  quietStart: z.string().regex(HHMM_REGEX, 'Use HH:MM format'),
+  quietEnd: z.string().regex(HHMM_REGEX, 'Use HH:MM format'),
+  defaultBufferMinutes: z.coerce.number().int().min(0).max(120),
+  timezone: z.string().min(1, 'Timezone is required'),
+});
+
+type PreferencesFormValues = z.infer<typeof preferencesSchema>;
+
+export interface PreferencesFormProps {
+  initialValues: PreferencesFormValues;
+  isSaving?: boolean;
+  error?: string | null;
+  notificationPermission?: NotificationPermissionState | null;
+  onRequestNotificationPermission?: () => Promise<void>;
+  syncStatus?: SyncStatus;
+  lastSyncedAt?: string | null;
+  syncConflicts?: SyncConflictRecord[];
+  onSyncNow?: () => Promise<void>;
+  onAcknowledgeConflict?: (entityType: string, entityId: string) => void;
+  onClearConflicts?: () => void;
+  onSave: (values: PreferencesFormValues) => Promise<void>;
+}
+
+export function PreferencesForm({
+  initialValues,
+  isSaving = false,
+  error = null,
+  notificationPermission = null,
+  onRequestNotificationPermission,
+  syncStatus = 'idle',
+  lastSyncedAt = null,
+  syncConflicts = [],
+  onSyncNow,
+  onAcknowledgeConflict,
+  onClearConflicts,
+  onSave,
+}: PreferencesFormProps) {
+  const batteryGuidance = getAndroidBatteryOptimizationGuidance();
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<PreferencesFormValues>({
+    resolver: createZodResolver(preferencesSchema),
+    defaultValues: initialValues,
+  });
+
+  useEffect(() => {
+    reset(initialValues);
+  }, [initialValues, reset]);
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Text style={styles.label}>Wake Time</Text>
+          <Controller
+            control={control}
+            name="wakeTime"
+            render={({ field: { onChange, value } }) => (
+              <TextInput style={styles.input} value={value} onChangeText={onChange} />
+            )}
+          />
+          {errors.wakeTime ? <Text style={styles.fieldError}>{errors.wakeTime.message}</Text> : null}
+        </View>
+        <View style={styles.half}>
+          <Text style={styles.label}>Sleep Time</Text>
+          <Controller
+            control={control}
+            name="sleepTime"
+            render={({ field: { onChange, value } }) => (
+              <TextInput style={styles.input} value={value} onChangeText={onChange} />
+            )}
+          />
+          {errors.sleepTime ? (
+            <Text style={styles.fieldError}>{errors.sleepTime.message}</Text>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Text style={styles.label}>Quiet Start</Text>
+          <Controller
+            control={control}
+            name="quietStart"
+            render={({ field: { onChange, value } }) => (
+              <TextInput style={styles.input} value={value} onChangeText={onChange} />
+            )}
+          />
+        </View>
+        <View style={styles.half}>
+          <Text style={styles.label}>Quiet End</Text>
+          <Controller
+            control={control}
+            name="quietEnd"
+            render={({ field: { onChange, value } }) => (
+              <TextInput style={styles.input} value={value} onChangeText={onChange} />
+            )}
+          />
+        </View>
+      </View>
+
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Text style={styles.label}>Default Buffer (min)</Text>
+          <Controller
+            control={control}
+            name="defaultBufferMinutes"
+            render={({ field: { onChange, value } }) => (
+              <TextInput
+                style={styles.input}
+                value={String(value)}
+                onChangeText={onChange}
+                keyboardType="numeric"
+              />
+            )}
+          />
+        </View>
+        <View style={styles.half}>
+          <Text style={styles.label}>Timezone</Text>
+          <Controller
+            control={control}
+            name="timezone"
+            render={({ field: { onChange, value } }) => (
+              <TextInput style={styles.input} value={value} onChangeText={onChange} />
+            )}
+          />
+        </View>
+      </View>
+
+      <Pressable
+        testID="btn-save-preferences"
+        style={[styles.saveButton, isSaving && styles.disabled]}
+        onPress={() => void handleSubmit(onSave)()}
+        disabled={isSaving}
+      >
+        <Text style={styles.saveText}>{isSaving ? 'Saving...' : 'Save Preferences'}</Text>
+      </Pressable>
+
+      <View style={styles.notificationCard}>
+        <Text style={styles.sectionHeading}>Android Notifications &amp; Reliability</Text>
+        <Text style={styles.permissionStatus}>
+          Permission Status: {notificationPermission?.status ?? 'undetermined'}
+        </Text>
+        {notificationPermission?.status !== 'granted' && onRequestNotificationPermission ? (
+          <Pressable
+            testID="btn-request-notification-permission"
+            style={styles.permissionButton}
+            onPress={() => void onRequestNotificationPermission()}
+          >
+            <Text style={styles.permissionButtonText}>Enable Notifications</Text>
+          </Pressable>
+        ) : null}
+        {batteryGuidance.map((tip, index) => (
+          <Text key={index} style={styles.guidanceText}>
+            • {tip}
+          </Text>
+        ))}
+      </View>
+
+      <View style={styles.notificationCard}>
+        <Text style={styles.sectionHeading}>Cloud Sync</Text>
+        <Text style={styles.permissionStatus}>
+          Status: {syncStatus} {lastSyncedAt ? `• Last synced: ${lastSyncedAt}` : ''}
+        </Text>
+        <Text testID="sync-conflict-count" style={styles.guidanceText}>
+          Conflicts: {syncConflicts.length}
+        </Text>
+        {syncConflicts.map((conflict, idx) => (
+          <View key={`${conflict.entityType}-${conflict.entityId}-${idx}`} style={styles.conflictItemRow}>
+            <Text style={styles.guidanceText}>
+              {conflict.entityType} ({conflict.entityId}) — {conflict.reason} (server v
+              {conflict.serverVersion})
+            </Text>
+            {onAcknowledgeConflict ? (
+              <Pressable
+                testID={`btn-ack-conflict-${conflict.entityId}`}
+                onPress={() => onAcknowledgeConflict(conflict.entityType, conflict.entityId)}
+              >
+                <Text style={styles.ackLink}>Acknowledge</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+        {syncConflicts.length > 0 && onClearConflicts ? (
+          <Pressable testID="btn-clear-conflicts" onPress={onClearConflicts}>
+            <Text style={styles.ackLink}>Clear All Conflicts</Text>
+          </Pressable>
+        ) : null}
+        {onSyncNow ? (
+          <Pressable
+            testID="btn-sync-now"
+            style={[styles.permissionButton, syncStatus === 'syncing' && styles.disabled]}
+            onPress={() => void onSyncNow()}
+            disabled={syncStatus === 'syncing'}
+          >
+            <Text style={styles.permissionButtonText}>
+              {syncStatus === 'syncing' ? 'Syncing...' : 'Sync Now'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    padding: 20,
+    gap: 14,
+  },
+  errorBanner: {
+    backgroundColor: '#fee2e2',
+    color: '#991b1b',
+    padding: 12,
+    borderRadius: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  half: {
+    flex: 1,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 6,
+  },
+  input: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: '#0f172a',
+  },
+  fieldError: {
+    color: '#dc2626',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  saveButton: {
+    backgroundColor: '#2563eb',
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  disabled: {
+    opacity: 0.6,
+  },
+  saveText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  notificationCard: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 14,
+    gap: 8,
+    marginTop: 8,
+  },
+  sectionHeading: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  permissionStatus: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  permissionButton: {
+    backgroundColor: '#0f172a',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  permissionButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  guidanceText: {
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 18,
+  },
+  conflictItemRow: {
+    backgroundColor: '#fef2f2',
+    borderRadius: 8,
+    padding: 8,
+    gap: 4,
+  },
+  ackLink: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#2563eb',
+  },
+});
