@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PreferencesForm } from '@/features/settings/PreferencesForm';
+import { checkApiHealth, resolveApiBaseUrl } from '@/data/sync';
 import {
   getNotificationPermissionStatus,
   requestNotificationPermissions,
@@ -30,6 +31,8 @@ export default function SettingsScreen() {
   } = useRoutineStore();
 
   const [permission, setPermission] = useState<NotificationPermissionState | null>(null);
+  const [apiConnectionStatus, setApiConnectionStatus] = useState<string | null>(null);
+  const apiTargetUrl = resolveApiBaseUrl();
 
   useEffect(() => {
     void loadRoutine();
@@ -67,6 +70,12 @@ export default function SettingsScreen() {
           syncStatus={syncStatus}
           lastSyncedAt={lastSyncedAt}
           syncConflicts={syncConflicts}
+          apiTargetUrl={apiTargetUrl}
+          apiConnectionStatus={apiConnectionStatus}
+          onCheckApiHealth={async () => {
+            const res = await checkApiHealth(apiTargetUrl);
+            setApiConnectionStatus(res.statusText);
+          }}
           onSyncNow={() => syncNow()}
           onAcknowledgeConflict={acknowledgeSyncConflict}
           onClearConflicts={clearSyncConflicts}

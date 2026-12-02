@@ -68,10 +68,14 @@ For hosted deployment, `apps/api/Procfile` and `apps/api/render.yaml` are provid
 cd apps/mobile
 cp .env.example .env
 # Android Emulator: EXPO_PUBLIC_API_URL=http://10.0.2.2:8000
-# Physical Android Device: EXPO_PUBLIC_API_URL=http://<YOUR_LAN_IP>:8000 (or hosted HTTPS URL)
+# Physical Android (USB): run `adb reverse tcp:8000 tcp:8000` and use http://localhost:8000
+# Physical Android (Wi-Fi): EXPO_PUBLIC_API_URL=http://<YOUR_LAN_IP>:8000 (allow TCP 8000 in firewall)
+# Hosted Backend: EXPO_PUBLIC_API_URL=https://<your-api-domain>
 npm install
 npx expo start --android
 ```
+In the app's **Settings** tab, tap **Test API Connection** (which probes `GET /v1/health/ready`) to confirm connectivity before testing sync or AI Quick Capture.
+
 For testing local notifications and exact alarms on a physical Android device, build an internal APK via EAS (`apps/mobile/eas.json`):
 ```bash
 eas build --platform android --profile preview

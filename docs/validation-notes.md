@@ -21,7 +21,8 @@
 
 - [ ] **Build & Runtime**:
   - [ ] Installed EAS `development` or `preview` APK (`com.daypilot.mobile`) on physical Android device.
-  - [ ] Verified connection to local FastAPI (`http://<LAN-IP>:8000/v1/health`) or hosted API URL.
+  - [ ] Connected phone to FastAPI via USB (`adb reverse tcp:8000 tcp:8000` + `http://localhost:8000`), LAN IP (`http://<LAN-IP>:8000`), or hosted HTTPS URL.
+  - [ ] Verified `/v1/health/ready` returns `status: "ok"` and tapped **Test API Connection** in Settings (`Connected`).
 - [ ] **Local Notifications**:
   - [ ] `POST_NOTIFICATIONS` permission granted on Android 13+.
   - [ ] Notification channel (`daypilot-reminders`) visible in Android App Info.

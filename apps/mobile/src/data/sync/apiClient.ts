@@ -1,10 +1,47 @@
-import type { SyncApiClient, SyncPullResponseDto, SyncPushOperationDto, SyncPushResponseDto } from './types';
+import type {
+  SyncApiClient,
+  SyncPullResponseDto,
+  SyncPushOperationDto,
+  SyncPushResponseDto,
+} from './types';
 
-function getApiBaseUrl(): string {
-  return (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').replace(/\/+$/, '');
+export function resolveApiBaseUrl(rawUrl?: string | null): string {
+  const candidate = (rawUrl ?? process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').trim();
+  if (!candidate) {
+    return 'http://localhost:8000';
+  }
+  const normalized = candidate.replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(normalized)) {
+    throw new Error(`Invalid API URL "${normalized}": must start with http:// or https://`);
+  }
+  return normalized;
 }
 
-export function createSyncApiClient(baseUrl: string = getApiBaseUrl()): SyncApiClient {
+export async function checkApiHealth(
+  baseUrl: string = resolveApiBaseUrl(),
+  timeoutMs: number = 4000,
+): Promise<{ ok: boolean; statusText: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${baseUrl}/v1/health/ready`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return { ok: false, statusText: `HTTP ${response.status}` };
+    }
+    return { ok: true, statusText: 'Connected' };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Network error';
+    return { ok: false, statusText: message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createSyncApiClient(baseUrl: string = resolveApiBaseUrl()): SyncApiClient {
   return {
     async pushSyncOperations(
       token: string,

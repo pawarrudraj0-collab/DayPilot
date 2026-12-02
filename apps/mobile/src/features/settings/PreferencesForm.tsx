@@ -32,6 +32,9 @@ export interface PreferencesFormProps {
   syncStatus?: SyncStatus;
   lastSyncedAt?: string | null;
   syncConflicts?: SyncConflictRecord[];
+  apiTargetUrl?: string;
+  apiConnectionStatus?: string | null;
+  onCheckApiHealth?: () => Promise<void>;
   onSyncNow?: () => Promise<void>;
   onAcknowledgeConflict?: (entityType: string, entityId: string) => void;
   onClearConflicts?: () => void;
@@ -47,6 +50,9 @@ export function PreferencesForm({
   syncStatus = 'idle',
   lastSyncedAt = null,
   syncConflicts = [],
+  apiTargetUrl,
+  apiConnectionStatus = null,
+  onCheckApiHealth,
   onSyncNow,
   onAcknowledgeConflict,
   onClearConflicts,
@@ -180,7 +186,22 @@ export function PreferencesForm({
       </View>
 
       <View style={styles.notificationCard}>
-        <Text style={styles.sectionHeading}>Cloud Sync</Text>
+        <Text style={styles.sectionHeading}>Cloud Sync &amp; API</Text>
+        {apiTargetUrl ? (
+          <Text style={styles.guidanceText}>API Target: {apiTargetUrl}</Text>
+        ) : null}
+        {apiConnectionStatus ? (
+          <Text style={styles.guidanceText}>API Health: {apiConnectionStatus}</Text>
+        ) : null}
+        {onCheckApiHealth ? (
+          <Pressable
+            testID="btn-check-api-health"
+            style={styles.permissionButton}
+            onPress={() => void onCheckApiHealth()}
+          >
+            <Text style={styles.permissionButtonText}>Test API Connection</Text>
+          </Pressable>
+        ) : null}
         <Text style={styles.permissionStatus}>
           Status: {syncStatus} {lastSyncedAt ? `• Last synced: ${lastSyncedAt}` : ''}
         </Text>

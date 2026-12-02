@@ -13,6 +13,7 @@ import {
   resolveLocalDateTimeToUtcMs,
   type SchedulerPreferences,
 } from '@/domain/scheduler';
+import { checkApiHealth, resolveApiBaseUrl } from '@/data/sync';
 import { PreferencesForm } from '@/features/settings/PreferencesForm';
 import {
   captureError,
@@ -154,5 +155,23 @@ describe('Phase 7 hardening tests', () => {
 
     useRoutineStore.getState().clearError();
     expect(useRoutineStore.getState().error).toBeNull();
+  });
+
+  it('normalizes API base URLs and handles health check errors gracefully', async () => {
+    expect(resolveApiBaseUrl(' http://192.168.1.42:8000/// ')).toBe('http://192.168.1.42:8000');
+    expect(() => resolveApiBaseUrl('ftp://invalid-host')).toThrow('Invalid API URL');
+
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200 }) as Response);
+    const okRes = await checkApiHealth('http://localhost:8000');
+    expect(okRes).toEqual({ ok: true, statusText: 'Connected' });
+
+    global.fetch = jest.fn(async () => {
+      throw new Error('Network request failed');
+    });
+    const errRes = await checkApiHealth('http://localhost:8000');
+    expect(errRes.ok).toBe(false);
+    expect(errRes.statusText).toContain('Network request failed');
+    global.fetch = originalFetch;
   });
 });
