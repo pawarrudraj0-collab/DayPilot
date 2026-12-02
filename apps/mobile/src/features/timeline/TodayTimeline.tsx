@@ -2,10 +2,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ScheduleBlockRecord } from '@/data/db';
 import type { ConflictItem } from '@/domain/scheduler';
+import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 
 export interface TodayTimelineProps {
   blocks: ScheduleBlockRecord[];
   conflicts: ConflictItem[];
+  themeMode?: ThemeMode;
   onComplete: (block: ScheduleBlockRecord) => void;
   onSlip15m: (blockId: string) => void;
   onEdit: (block: ScheduleBlockRecord) => void;
@@ -23,11 +25,13 @@ function formatIsoTime(iso: string): string {
 export function TodayTimeline({
   blocks,
   conflicts,
+  themeMode = 'light',
   onComplete,
   onSlip15m,
   onEdit,
   onDelete,
 }: TodayTimelineProps) {
+  const palette = getThemePalette(themeMode);
   const sortedBlocks = blocks
     .slice()
     .sort((a, b) => a.startAt.localeCompare(b.startAt) || a.id.localeCompare(b.id));
@@ -48,9 +52,16 @@ export function TodayTimeline({
       ) : null}
 
       {sortedBlocks.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>Your Today timeline is empty</Text>
-          <Text style={styles.emptySubtitle}>
+        <View
+          style={[
+            styles.emptyCard,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}
+        >
+          <Text style={[styles.emptyTitle, { color: palette.text }]}>
+            Your Today timeline is empty
+          </Text>
+          <Text style={[styles.emptySubtitle, { color: palette.textMuted }]}>
             Add a task or tap Replan to generate today&apos;s schedule.
           </Text>
         </View>
@@ -63,27 +74,41 @@ export function TodayTimeline({
               testID={`timeline-block-${block.id}`}
               style={[
                 styles.blockCard,
-                block.isLocked ? styles.fixedCard : styles.flexibleCard,
+                {
+                  backgroundColor: palette.card,
+                  borderColor: palette.border,
+                  borderLeftColor: block.isLocked ? palette.fixedAccent : palette.accent,
+                },
                 isCompleted && styles.completedCard,
               ]}
             >
               <View style={styles.topRow}>
-                <Text style={styles.timeText}>
+                <Text style={[styles.timeText, { color: palette.textMuted }]}>
                   {formatIsoTime(block.startAt)} – {formatIsoTime(block.endAt)}
                 </Text>
                 <View
                   style={[
                     styles.typeBadge,
-                    block.isLocked ? styles.fixedBadge : styles.flexibleBadge,
+                    {
+                      backgroundColor: block.isLocked
+                        ? palette.fixedBadgeBg
+                        : palette.flexibleBadgeBg,
+                    },
                   ]}
                 >
-                  <Text style={styles.typeBadgeText}>
+                  <Text style={[styles.typeBadgeText, { color: palette.text }]}>
                     {block.isLocked ? 'FIXED' : 'FLEXIBLE'}
                   </Text>
                 </View>
               </View>
 
-              <Text style={[styles.blockTitle, isCompleted && styles.completedText]}>
+              <Text
+                style={[
+                  styles.blockTitle,
+                  { color: palette.text },
+                  isCompleted && styles.completedText,
+                ]}
+              >
                 {block.title}
               </Text>
 

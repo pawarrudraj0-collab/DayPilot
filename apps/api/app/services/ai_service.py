@@ -121,6 +121,7 @@ class AiService:
     def __init__(
         self,
         provider: GeminiProvider | None = None,
+        fallback_provider: GeminiProvider | None = None,
         rate_limit_per_minute: int | None = None,
     ) -> None:
         settings = get_settings()
@@ -128,12 +129,44 @@ class AiService:
             api_key=settings.gemini_api_key,
             model=settings.gemini_model,
         )
+        fallback_key = settings.gemini_fallback_api_key or settings.gemini_api_key
+        if fallback_provider is not None:
+            self._fallback_provider: GeminiProvider | None = fallback_provider
+        elif provider is None and fallback_key and settings.gemini_fallback_model:
+            self._fallback_provider = HttpGeminiProvider(
+                api_key=fallback_key,
+                model=settings.gemini_fallback_model,
+            )
+        else:
+            self._fallback_provider = None
+
         self._rate_limit = (
             rate_limit_per_minute
             if rate_limit_per_minute is not None
             else settings.ai_rate_limit_per_minute
         )
         self._user_requests: dict[str, deque[float]] = {}
+
+    def _generate_with_fallback(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: dict[str, Any],
+    ) -> str:
+        try:
+            return self._provider.generate_structured_json(
+                system_prompt,
+                user_prompt,
+                response_schema,
+            )
+        except Exception:
+            if self._fallback_provider is None:
+                raise
+            return self._fallback_provider.generate_structured_json(
+                system_prompt,
+                user_prompt,
+                response_schema,
+            )
 
     def _enforce_rate_limit(self, user_id: str) -> None:
         now = time.monotonic()
@@ -156,7 +189,7 @@ class AiService:
         )
 
         try:
-            raw_json = self._provider.generate_structured_json(
+            raw_json = self._generate_with_fallback(
                 TASK_SYSTEM_PROMPT,
                 user_prompt,
                 TASK_RESPONSE_SCHEMA,
@@ -183,7 +216,7 @@ class AiService:
         )
 
         try:
-            raw_json = self._provider.generate_structured_json(
+            raw_json = self._generate_with_fallback(
                 RESCHEDULE_SYSTEM_PROMPT,
                 user_prompt,
                 RESCHEDULE_RESPONSE_SCHEMA,

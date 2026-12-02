@@ -126,6 +126,32 @@ def test_ai_malformed_and_failed_responses_return_fallback() -> None:
         app.dependency_overrides.clear()
 
 
+def test_ai_uses_fallback_provider_when_primary_fails() -> None:
+    primary = FakeGeminiProvider(should_fail=True)
+    secondary = FakeGeminiProvider(
+        json.dumps(
+            {
+                "title": "Fallback Parsed Task",
+                "estimated_minutes": 30,
+                "priority_level": 2,
+                "is_fixed": False,
+            }
+        )
+    )
+    service = AiService(provider=primary, fallback_provider=secondary, rate_limit_per_minute=10)
+    app.dependency_overrides[get_ai_service] = lambda: service
+    headers = {"Authorization": f"Bearer {_make_jwt('user-ai-fallback')}"}
+    client = TestClient(app)
+
+    try:
+        res = client.post("/v1/ai/parse-task", headers=headers, json={"text": "Review notes 30m"})
+        assert res.status_code == 200
+        assert res.json()["status"] == "ok"
+        assert res.json()["proposal"]["title"] == "Fallback Parsed Task"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_ai_input_size_and_rate_limits() -> None:
     provider = FakeGeminiProvider(
         json.dumps(

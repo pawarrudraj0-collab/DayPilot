@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ScheduleBlockRecord } from '@/data/db';
 import { QuickCaptureSheet } from '@/features/assistant/QuickCaptureSheet';
+import { getThemePalette } from '@/features/shared/theme';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
 import { ReschedulePreviewModal } from '@/features/timeline/ReschedulePreviewModal';
 import { TodayTimeline } from '@/features/timeline/TodayTimeline';
@@ -35,6 +36,7 @@ export default function TodayScreen() {
     blocks,
     conflicts,
     pendingProposal,
+    themeMode,
     loadRoutine,
     saveTask,
     completeTaskAndBlock,
@@ -43,8 +45,10 @@ export default function TodayScreen() {
     requestReplan,
     confirmPendingProposal,
     cancelPendingProposal,
+    toggleThemeMode,
     clearError,
   } = useRoutineStore();
+  const palette = getThemePalette(themeMode);
 
   const [taskModalVisible, setTaskModalVisible] = useState(false);
   const [quickCaptureVisible, setQuickCaptureVisible] = useState(false);
@@ -70,37 +74,50 @@ export default function TodayScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.surface }]}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.heading}>Today</Text>
-            <Text style={styles.dateSubtitle}>{targetDateIso}</Text>
+            <Text style={[styles.heading, { color: palette.text }]}>Today</Text>
+            <Text style={[styles.dateSubtitle, { color: palette.textMuted }]}>
+              {targetDateIso}
+            </Text>
           </View>
           <View style={styles.headerActions}>
             <Pressable
+              testID="btn-toggle-theme"
+              style={[styles.secondaryButton, { backgroundColor: palette.pillBg }]}
+              onPress={() => void toggleThemeMode()}
+            >
+              <Text style={[styles.secondaryButtonText, { color: palette.pillText }]}>
+                {themeMode === 'dark' ? 'Light' : 'Dark'}
+              </Text>
+            </Pressable>
+            <Pressable
               testID="btn-ai-capture"
-              style={styles.secondaryButton}
+              style={[styles.secondaryButton, { backgroundColor: palette.pillBg }]}
               onPress={() => setQuickCaptureVisible(true)}
             >
-              <Text style={styles.secondaryButtonText}>AI</Text>
+              <Text style={[styles.secondaryButtonText, { color: palette.pillText }]}>AI</Text>
             </Pressable>
             <Pressable
               testID="btn-replan"
-              style={styles.secondaryButton}
+              style={[styles.secondaryButton, { backgroundColor: palette.pillBg }]}
               onPress={() => requestReplan('manual_replan')}
             >
-              <Text style={styles.secondaryButtonText}>Replan</Text>
+              <Text style={[styles.secondaryButtonText, { color: palette.pillText }]}>
+                Replan
+              </Text>
             </Pressable>
             <Pressable
               testID="btn-add-task"
-              style={styles.primaryButton}
+              style={[styles.primaryButton, { backgroundColor: palette.accent }]}
               onPress={() => {
                 setEditingTask(null);
                 setTaskModalVisible(true);
               }}
             >
-              <Text style={styles.primaryButtonText}>+ Add</Text>
+              <Text style={[styles.primaryButtonText, { color: palette.accentText }]}>+ Add</Text>
             </Pressable>
           </View>
         </View>
@@ -133,6 +150,7 @@ export default function TodayScreen() {
           <TodayTimeline
             blocks={blocks}
             conflicts={conflicts}
+            themeMode={themeMode}
             onComplete={(block) => {
               if (block.taskId) {
                 void completeTaskAndBlock(block.taskId, block.id);

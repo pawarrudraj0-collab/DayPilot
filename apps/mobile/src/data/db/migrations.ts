@@ -14,6 +14,7 @@ export const MIGRATIONS: Migration[] = [
         default_buffer_minutes INTEGER NOT NULL DEFAULT 10 CHECK (default_buffer_minutes >= 0),
         timezone TEXT NOT NULL DEFAULT 'UTC',
         notifications_enabled INTEGER NOT NULL DEFAULT 1 CHECK (notifications_enabled IN (0, 1)),
+        theme_mode TEXT NOT NULL DEFAULT 'light' CHECK (theme_mode IN ('light', 'dark')),
         version INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

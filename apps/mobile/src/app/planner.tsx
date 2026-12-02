@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { TaskRecord } from '@/data/db';
+import { getThemePalette } from '@/features/shared/theme';
 import { BacklogList } from '@/features/tasks/BacklogList';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
 import { ReschedulePreviewModal } from '@/features/timeline/ReschedulePreviewModal';
@@ -27,12 +28,14 @@ export default function PlannerScreen() {
     blocks,
     conflicts,
     pendingProposal,
+    themeMode,
     loadRoutine,
     saveTask,
     deleteTaskAndBlocks,
     confirmPendingProposal,
     cancelPendingProposal,
   } = useRoutineStore();
+  const palette = getThemePalette(themeMode);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingTask, setEditingTask] = useState<Partial<SaveTaskInput> | null>(null);
@@ -53,10 +56,10 @@ export default function PlannerScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.surface }]}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.heading}>Planner & Backlog</Text>
+          <Text style={[styles.heading, { color: palette.text }]}>Planner &amp; Backlog</Text>
           <Pressable
             testID="btn-open-add-task"
             style={styles.addButton}

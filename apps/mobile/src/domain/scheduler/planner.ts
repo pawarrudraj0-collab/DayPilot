@@ -135,14 +135,18 @@ export function planDaySchedule(input: PlanDayScheduleInput): PlanDayScheduleRes
       : [];
 
   const fixedBlocks: ProposedScheduleBlock[] = existingBlocks
-    .filter((b) => b.status !== 'skipped' && (b.isLocked || b.source === 'fixed'))
+    .filter(
+      (b) =>
+        b.status !== 'skipped' &&
+        (b.isLocked || b.source === 'fixed' || b.status === 'completed' || b.status === 'in_progress'),
+    )
     .map((b) => ({
       id: b.id,
       taskId: b.taskId,
       title: b.title,
       startAt: b.startAt,
       endAt: b.endAt,
-      isLocked: b.isLocked,
+      isLocked: b.isLocked || b.status === 'completed' || b.status === 'in_progress',
       source: b.source ?? 'fixed',
     }));
 

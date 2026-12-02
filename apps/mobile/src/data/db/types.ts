@@ -18,6 +18,7 @@ export interface UserPreferences {
   defaultBufferMinutes: number;
   timezone: string;
   notificationsEnabled: boolean;
+  themeMode: 'light' | 'dark';
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -30,6 +31,7 @@ export interface UpsertUserPreferencesInput {
   defaultBufferMinutes?: number;
   timezone?: string;
   notificationsEnabled?: boolean;
+  themeMode?: 'light' | 'dark';
 }
 
 export interface RecurrenceRuleRecord {

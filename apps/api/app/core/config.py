@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = "dev-insecure-jwt-secret-change-in-prod"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    gemini_fallback_api_key: str = ""
+    gemini_fallback_model: str = "gemini-2.0-flash"
     ai_rate_limit_per_minute: int = 20
     cors_origins: str = "http://localhost:8081,http://localhost:19006"
 

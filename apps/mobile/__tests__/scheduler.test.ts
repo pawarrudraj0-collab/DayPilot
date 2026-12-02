@@ -261,4 +261,35 @@ describe('Phase 3 deterministic scheduler & conflict engine', () => {
       },
     ]);
   });
+
+  it('does not schedule flexible tasks over completed or in-progress blocks', () => {
+    const result = planDaySchedule({
+      targetDateIso: '2026-12-01',
+      preferences: BASE_PREFS,
+      existingBlocks: [
+        {
+          id: 'done-block-1',
+          taskId: 't-done',
+          title: 'Completed Block',
+          startAt: '2026-12-01T09:00:00.000Z',
+          endAt: '2026-12-01T10:00:00.000Z',
+          status: 'completed',
+          isLocked: false,
+          source: 'flexible',
+        },
+      ],
+      tasks: [
+        {
+          id: 't-next',
+          title: 'Next Task',
+          estimatedMinutes: 30,
+          priority: 'high',
+          createdAt: '2026-12-01T08:00:00.000Z',
+        },
+      ],
+    });
+
+    const nextBlock = result.proposedBlocks.find((b) => b.taskId === 't-next');
+    expect(nextBlock?.startAt).toBe('2026-12-01T10:10:00.000Z');
+  });
 });

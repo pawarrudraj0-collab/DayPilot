@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { z } from 'zod';
 
 import { createZodResolver } from '@/features/shared/zodValidation';
+import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 import type { SyncConflictRecord, SyncStatus } from '@/data/sync';
 import {
   getAndroidBatteryOptimizationGuidance,
@@ -34,6 +35,8 @@ export interface PreferencesFormProps {
   syncConflicts?: SyncConflictRecord[];
   apiTargetUrl?: string;
   apiConnectionStatus?: string | null;
+  themeMode?: ThemeMode;
+  onToggleTheme?: () => void;
   onCheckApiHealth?: () => Promise<void>;
   onSyncNow?: () => Promise<void>;
   onAcknowledgeConflict?: (entityType: string, entityId: string) => void;
@@ -52,12 +55,15 @@ export function PreferencesForm({
   syncConflicts = [],
   apiTargetUrl,
   apiConnectionStatus = null,
+  themeMode = 'light',
+  onToggleTheme,
   onCheckApiHealth,
   onSyncNow,
   onAcknowledgeConflict,
   onClearConflicts,
   onSave,
 }: PreferencesFormProps) {
+  const palette = getThemePalette(themeMode);
   const batteryGuidance = getAndroidBatteryOptimizationGuidance();
   const {
     control,
@@ -163,6 +169,29 @@ export function PreferencesForm({
       >
         <Text style={styles.saveText}>{isSaving ? 'Saving...' : 'Save Preferences'}</Text>
       </Pressable>
+
+      <View
+        style={[
+          styles.notificationCard,
+          { backgroundColor: palette.card, borderColor: palette.border },
+        ]}
+      >
+        <Text style={[styles.sectionHeading, { color: palette.text }]}>Appearance</Text>
+        <Text style={[styles.permissionStatus, { color: palette.textMuted }]}>
+          Theme: {themeMode === 'dark' ? 'Dark (Black)' : 'Light (White)'}
+        </Text>
+        {onToggleTheme ? (
+          <Pressable
+            testID="btn-settings-toggle-theme"
+            style={[styles.permissionButton, { backgroundColor: palette.accent }]}
+            onPress={onToggleTheme}
+          >
+            <Text style={styles.permissionButtonText}>
+              Switch to {themeMode === 'dark' ? 'Light (White)' : 'Dark (Black)'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       <View style={styles.notificationCard}>
         <Text style={styles.sectionHeading}>Android Notifications &amp; Reliability</Text>

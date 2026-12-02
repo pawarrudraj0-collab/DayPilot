@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PreferencesForm } from '@/features/settings/PreferencesForm';
+import { getThemePalette } from '@/features/shared/theme';
 import { checkApiHealth, resolveApiBaseUrl } from '@/data/sync';
 import {
   getNotificationPermissionStatus,
@@ -23,12 +24,15 @@ export default function SettingsScreen() {
     syncStatus,
     lastSyncedAt,
     syncConflicts,
+    themeMode,
     loadRoutine,
     updatePreferences,
     syncNow,
     acknowledgeSyncConflict,
     clearSyncConflicts,
+    toggleThemeMode,
   } = useRoutineStore();
+  const palette = getThemePalette(themeMode);
 
   const [permission, setPermission] = useState<NotificationPermissionState | null>(null);
   const [apiConnectionStatus, setApiConnectionStatus] = useState<string | null>(null);
@@ -40,9 +44,9 @@ export default function SettingsScreen() {
   }, [loadRoutine]);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.surface }]}>
       <View style={styles.header}>
-        <Text style={styles.heading}>Settings</Text>
+        <Text style={[styles.heading, { color: palette.text }]}>Settings</Text>
         <Pressable style={styles.onboardingLink} onPress={() => router.push('/onboarding')}>
           <Text style={styles.onboardingLinkText}>Run Onboarding</Text>
         </Pressable>
@@ -72,6 +76,8 @@ export default function SettingsScreen() {
           syncConflicts={syncConflicts}
           apiTargetUrl={apiTargetUrl}
           apiConnectionStatus={apiConnectionStatus}
+          themeMode={themeMode}
+          onToggleTheme={() => void toggleThemeMode()}
           onCheckApiHealth={async () => {
             const res = await checkApiHealth(apiTargetUrl);
             setApiConnectionStatus(res.statusText);

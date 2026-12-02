@@ -38,6 +38,7 @@ import {
 } from '@/domain/scheduler';
 import { reconcileNotifications } from '@/platform/notifications';
 import { captureError } from '@/platform/observability/errorReporter';
+import type { ThemeMode } from '@/features/shared/theme';
 import {
   getAccessToken,
   runSyncCycle,
@@ -200,6 +201,7 @@ export interface RoutineState {
   lastSyncedAt: string | null;
   syncCursor: string | null;
   syncConflicts: SyncConflictRecord[];
+  themeMode: ThemeMode;
 
   loadRoutine: (targetDateIso?: string) => Promise<void>;
   saveOnboarding: (input: SaveOnboardingInput) => Promise<void>;
@@ -224,6 +226,8 @@ export interface RoutineState {
   syncNow: (overrideToken?: string) => Promise<void>;
   acknowledgeSyncConflict: (entityType: string, entityId: string) => void;
   clearSyncConflicts: () => void;
+  toggleThemeMode: () => Promise<void>;
+  setThemeMode: (mode: ThemeMode) => Promise<void>;
   clearError: () => void;
 }
 
@@ -244,6 +248,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   lastSyncedAt: null,
   syncCursor: null,
   syncConflicts: [],
+  themeMode: 'light',
 
   clearError: () => set({ error: null }),
 
@@ -266,6 +271,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         hasCompletedOnboarding: preferences !== null,
         targetDateIso: resolvedDate,
         preferences,
+        themeMode: preferences?.themeMode ?? get().themeMode,
         tasks,
         recurrenceRules,
         blocks,
@@ -609,6 +615,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       set({
         isLoading: false,
         preferences,
+        themeMode: preferences?.themeMode ?? get().themeMode,
         tasks,
         recurrenceRules,
         blocks: updatedBlocks,
@@ -812,6 +819,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         syncCursor: result.serverCursor ?? get().syncCursor,
         syncConflicts: result.conflicts,
         preferences,
+        themeMode: preferences?.themeMode ?? get().themeMode,
         tasks,
         recurrenceRules,
         blocks,
@@ -835,5 +843,21 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
 
   clearSyncConflicts: () => {
     set({ syncConflicts: [] });
+  },
+
+  setThemeMode: async (mode: ThemeMode) => {
+    set({ themeMode: mode });
+    try {
+      const db = await initializeDatabase();
+      const prefs = await upsertUserPreferences({ themeMode: mode }, db);
+      set({ preferences: prefs, themeMode: prefs.themeMode });
+    } catch (err) {
+      captureError(err, { scope: 'setThemeMode' });
+    }
+  },
+
+  toggleThemeMode: async () => {
+    const next: ThemeMode = get().themeMode === 'dark' ? 'light' : 'dark';
+    await get().setThemeMode(next);
   },
 }));

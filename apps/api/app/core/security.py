@@ -38,6 +38,7 @@ def verify_jwt_token(token: str, secret: str) -> AuthenticatedUser:
     expected_sig = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
 
     try:
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
         actual_sig = _b64url_decode(signature_b64)
         payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
     except Exception as exc:
@@ -45,6 +46,12 @@ def verify_jwt_token(token: str, secret: str) -> AuthenticatedUser:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid bearer token encoding",
         ) from exc
+
+    if not isinstance(header, dict) or header.get("alg") != "HS256":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unsupported token algorithm",
+        )
 
     if not hmac.compare_digest(expected_sig, actual_sig):
         raise HTTPException(
@@ -74,6 +81,15 @@ def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthenticatedUser:
+    if (
+        settings.app_env == "production"
+        and settings.supabase_jwt_secret == "dev-insecure-jwt-secret-change-in-prod"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication secret is not configured for production",
+        )
+
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

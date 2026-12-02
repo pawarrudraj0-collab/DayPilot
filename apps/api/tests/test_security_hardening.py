@@ -63,6 +63,33 @@ def test_malformed_and_expired_auth_headers_rejected() -> None:
         == 401
     )
 
+    alg_none_header = _b64url(json.dumps({"alg": "none", "typ": "JWT"}).encode())
+    alg_none_payload = _b64url(
+        json.dumps({"sub": "user-1", "exp": int(time.time()) + 300}).encode()
+    )
+    alg_none_token = f"{alg_none_header}.{alg_none_payload}."
+    assert (
+        client.get(
+            "/v1/sync/pull", headers={"Authorization": f"Bearer {alg_none_token}"}
+        ).status_code
+        == 401
+    )
+
+
+def test_production_rejects_default_dev_jwt_secret() -> None:
+    from app.core.config import Settings, get_settings
+
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        app_env="production",
+        supabase_jwt_secret="dev-insecure-jwt-secret-change-in-prod",
+    )
+    client = TestClient(app)
+    try:
+        res = client.get("/v1/sync/pull", headers={"Authorization": "Bearer any.token.here"})
+        assert res.status_code == 503
+    finally:
+        app.dependency_overrides.clear()
+
 
 def test_invalid_payloads_rejected_with_422() -> None:
     secret = get_settings().supabase_jwt_secret

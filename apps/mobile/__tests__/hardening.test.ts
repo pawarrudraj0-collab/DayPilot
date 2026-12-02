@@ -15,6 +15,7 @@ import {
 } from '@/domain/scheduler';
 import { checkApiHealth, resolveApiBaseUrl } from '@/data/sync';
 import { PreferencesForm } from '@/features/settings/PreferencesForm';
+import { getThemePalette } from '@/features/shared/theme';
 import {
   captureError,
   configureErrorReporter,
@@ -173,5 +174,17 @@ describe('Phase 7 hardening tests', () => {
     expect(errRes.ok).toBe(false);
     expect(errRes.statusText).toContain('Network request failed');
     global.fetch = originalFetch;
+  });
+
+  it('toggles between White (light) and Black (dark) themes cleanly', async () => {
+    expect(getThemePalette('light').bg).toBe('#ffffff');
+    expect(getThemePalette('dark').bg).toBe('#000000');
+
+    useRoutineStore.setState({ themeMode: 'light' });
+    await useRoutineStore.getState().toggleThemeMode();
+    expect(useRoutineStore.getState().themeMode).toBe('dark');
+
+    await useRoutineStore.getState().toggleThemeMode();
+    expect(useRoutineStore.getState().themeMode).toBe('light');
   });
 });
