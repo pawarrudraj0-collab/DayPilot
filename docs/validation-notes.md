@@ -1,6 +1,6 @@
-# DayPilot V1 Real-World Validation Notes
+# DayPilot V1 + V2 Real-World Validation Notes
 
-> Use this document to record actual observations from personal daily routine use and fellow student testing. Do not add synthetic or placeholder results.
+> Record actual observations from personal daily routine use and fellow student testing here. Do not add synthetic metrics, fabricated users, or placeholder testimonials.
 
 ## 1. Personal Daily Routine Log
 
@@ -10,23 +10,28 @@
 
 ## 2. Student Tester Feedback
 
-- **Tester / Context**: *(e.g. undergrad CS student, Android 14)*
-- **Onboarding & Setup**:
+- **Tester Context**: *(e.g., major, year, Android device model & OS version)*
+- **Onboarding & Routine Setup**:
 - **Today Timeline & `+15m Late` Preview**:
+- **AI Quick Capture & Deterministic Gate**:
 - **Task Creation & Conflicts**:
-- **Top Requested Improvement**:
+- **Top Friction Point / Requested Improvement**:
 
 ## 3. Physical Android Device Verification Checklist
 
+- [ ] **Build & Runtime**:
+  - [ ] Installed EAS `development` or `preview` APK (`com.daypilot.mobile`) on physical Android device.
+  - [ ] Verified connection to local FastAPI (`http://<LAN-IP>:8000/v1/health`) or hosted API URL.
 - [ ] **Local Notifications**:
-  - [ ] Notification channel (`daypilot-reminders`) appears in Android App Info.
+  - [ ] `POST_NOTIFICATIONS` permission granted on Android 13+.
+  - [ ] Notification channel (`daypilot-reminders`) visible in Android App Info.
   - [ ] Upcoming block reminder fires at scheduled `start_at` within 48h horizon.
   - [ ] `Mark Complete` and `Snooze 15m` actions update SQLite state from the notification shade.
   - [ ] Blocks inside overnight quiet hours (`quietStart`–`quietEnd`) do not trigger notifications.
 - [ ] **Battery Optimization & Reboot**:
-  - [ ] Verified behavior under Android Doze / Battery Optimization (Unrestricted vs Optimized).
+  - [ ] Tested under Android Doze / Battery Optimization (Unrestricted vs Optimized).
   - [ ] Rebooted device and confirmed opening DayPilot re-reconciles upcoming 48h reminders.
-- [ ] **Airplane-Mode Offline Sync**:
+- [ ] **Airplane-Mode Offline Sync & Conflicts**:
   - [ ] Created/edited/completed tasks while in Airplane Mode.
   - [ ] Confirmed `sync_queue` retains pending operations across app restart.
-  - [ ] Reconnected network, tapped **Sync Now**, and verified outbox drained cleanly without losing local edits.
+  - [ ] Reconnected network, tapped **Sync Now**, and verified outbox drained cleanly without overwriting pending local edits.

@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import { create } from 'zustand';
 
 import {
@@ -767,6 +768,21 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   syncNow: async (overrideToken?: string) => {
     set({ syncStatus: 'syncing', error: null });
     try {
+      if (typeof NetInfo.fetch === 'function') {
+        try {
+          const netState = await NetInfo.fetch();
+          if (netState.isConnected === false) {
+            set({
+              syncStatus: 'offline',
+              error: 'Device is offline. Local edits are queued safely in SQLite.',
+            });
+            return;
+          }
+        } catch {
+          // NetInfo may be unavailable in test/web environments; proceed to token/API check
+        }
+      }
+
       const token = overrideToken ?? (await getAccessToken());
       if (!token) {
         set({

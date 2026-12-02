@@ -43,6 +43,7 @@ export default function TodayScreen() {
     requestReplan,
     confirmPendingProposal,
     cancelPendingProposal,
+    clearError,
   } = useRoutineStore();
 
   const [taskModalVisible, setTaskModalVisible] = useState(false);
@@ -120,7 +121,11 @@ export default function TodayScreen() {
           </View>
         ) : null}
 
-        {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+        {error ? (
+          <Pressable testID="btn-dismiss-error" style={styles.errorBanner} onPress={clearError}>
+            <Text style={styles.errorBannerText}>{error} (Tap to dismiss)</Text>
+          </Pressable>
+        ) : null}
 
         {isLoading && blocks.length === 0 ? (
           <ActivityIndicator size="large" color="#2563eb" style={styles.loader} />
@@ -242,9 +247,12 @@ const styles = StyleSheet.create({
   },
   errorBanner: {
     backgroundColor: '#fee2e2',
-    color: '#991b1b',
     padding: 12,
     borderRadius: 8,
+  },
+  errorBannerText: {
+    color: '#991b1b',
+    fontSize: 13,
   },
   loader: {
     marginTop: 40,

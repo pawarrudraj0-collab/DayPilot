@@ -1,6 +1,13 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {
+    fetch: jest.fn(async () => ({ isConnected: true })),
+  },
+}));
+
 import {
   planDaySchedule,
   resolveLocalDateTimeToUtcMs,
@@ -138,5 +145,14 @@ describe('Phase 7 hardening tests', () => {
     configureErrorReporter({ dsn: null, environment: 'test' });
     expect(isErrorReportingEnabled()).toBe(false);
     expect(() => captureError(new Error('Non-fatal test error'), { screen: 'today' })).not.toThrow();
+  });
+
+  it('sets offline status when syncNow is called without an auth session and supports clearError', async () => {
+    await useRoutineStore.getState().syncNow();
+    expect(useRoutineStore.getState().syncStatus).toBe('offline');
+    expect(useRoutineStore.getState().error).not.toBeNull();
+
+    useRoutineStore.getState().clearError();
+    expect(useRoutineStore.getState().error).toBeNull();
   });
 });
