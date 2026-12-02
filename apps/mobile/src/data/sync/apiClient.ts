@@ -41,5 +41,45 @@ export function createSyncApiClient(baseUrl: string = getApiBaseUrl()): SyncApiC
 
       return (await response.json()) as SyncPullResponseDto;
     },
+
+    async parseTaskWithAi(
+      token: string,
+      request: { text: string; timezone: string; reference_date?: string },
+    ): Promise<unknown> {
+      const response = await fetch(`${baseUrl}/v1/ai/parse-task`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
+      });
+
+      if (!response.ok) {
+        throw new Error(`AI parse-task failed with HTTP ${response.status}`);
+      }
+
+      return response.json();
+    },
+
+    async proposeRescheduleWithAi(
+      token: string,
+      request: { instruction: string; timezone: string; task_titles: string[] },
+    ): Promise<unknown> {
+      const response = await fetch(`${baseUrl}/v1/ai/propose-reschedule`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
+      });
+
+      if (!response.ok) {
+        throw new Error(`AI propose-reschedule failed with HTTP ${response.status}`);
+      }
+
+      return response.json();
+    },
   };
 }

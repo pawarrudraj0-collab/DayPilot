@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ScheduleBlockRecord } from '@/data/db';
+import { QuickCaptureSheet } from '@/features/assistant/QuickCaptureSheet';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
 import { ReschedulePreviewModal } from '@/features/timeline/ReschedulePreviewModal';
 import { TodayTimeline } from '@/features/timeline/TodayTimeline';
@@ -27,6 +28,9 @@ export default function TodayScreen() {
     error,
     hasCompletedOnboarding,
     targetDateIso,
+    preferences,
+    quietStart,
+    quietEnd,
     tasks,
     blocks,
     conflicts,
@@ -42,6 +46,7 @@ export default function TodayScreen() {
   } = useRoutineStore();
 
   const [taskModalVisible, setTaskModalVisible] = useState(false);
+  const [quickCaptureVisible, setQuickCaptureVisible] = useState(false);
   const [editingTask, setEditingTask] = useState<Partial<SaveTaskInput> | null>(null);
 
   useEffect(() => {
@@ -72,6 +77,13 @@ export default function TodayScreen() {
             <Text style={styles.dateSubtitle}>{targetDateIso}</Text>
           </View>
           <View style={styles.headerActions}>
+            <Pressable
+              testID="btn-ai-capture"
+              style={styles.secondaryButton}
+              onPress={() => setQuickCaptureVisible(true)}
+            >
+              <Text style={styles.secondaryButtonText}>AI</Text>
+            </Pressable>
             <Pressable
               testID="btn-replan"
               style={styles.secondaryButton}
@@ -133,6 +145,22 @@ export default function TodayScreen() {
         initialValue={editingTask}
         onClose={() => setTaskModalVisible(false)}
         onSave={saveTask}
+      />
+
+      <QuickCaptureSheet
+        visible={quickCaptureVisible}
+        targetDateIso={targetDateIso}
+        preferences={preferences}
+        quietStart={quietStart}
+        quietEnd={quietEnd}
+        existingTasks={tasks}
+        existingBlocks={blocks}
+        onClose={() => setQuickCaptureVisible(false)}
+        onFallbackManual={() => {
+          setEditingTask(null);
+          setTaskModalVisible(true);
+        }}
+        onConfirmProposal={saveTask}
       />
 
       <ReschedulePreviewModal

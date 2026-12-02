@@ -59,6 +59,14 @@ export interface SyncApiClient {
     operations: SyncPushOperationDto[],
   ) => Promise<SyncPushResponseDto>;
   pullSyncChanges: (token: string, since?: string | null) => Promise<SyncPullResponseDto>;
+  parseTaskWithAi?: (
+    token: string,
+    request: { text: string; timezone: string; reference_date?: string },
+  ) => Promise<unknown>;
+  proposeRescheduleWithAi?: (
+    token: string,
+    request: { instruction: string; timezone: string; task_titles: string[] },
+  ) => Promise<unknown>;
 }
 
 export interface SyncRunResult {
