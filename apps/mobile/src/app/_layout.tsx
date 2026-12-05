@@ -2,12 +2,18 @@ import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import {
+  getAccessToken,
+  getAuthenticatedUserId,
+  subscribeRealtimeSync,
+} from '@/data/sync';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { IntroSplash } from '@/features/auth/IntroSplash';
 import { getThemePalette } from '@/features/shared/theme';
 import { LoudReminderModal } from '@/features/timeline/LoudReminderModal';
 import {
   initializeNotificationPlatform,
+  registerExpoPushTokenIfSupported,
   registerNotificationResponseListener,
 } from '@/platform/notifications';
 import { useRoutineStore } from '@/state/routineStore';
@@ -29,6 +35,7 @@ export default function RootLayout() {
     dismissActiveReminder,
     completeTaskAndBlock,
     requestSlipBlock,
+    syncNow,
   } = useRoutineStore();
 
   const [introDone, setIntroDone] = useState(false);
@@ -51,6 +58,9 @@ export default function RootLayout() {
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         checkDueReminders();
+        if (authMode === 'authenticated') {
+          void syncNow();
+        }
       }
     });
 
@@ -58,7 +68,29 @@ export default function RootLayout() {
       clearInterval(interval);
       appStateSub.remove();
     };
-  }, [introDone, authMode, checkDueReminders]);
+  }, [introDone, authMode, checkDueReminders, syncNow]);
+
+  useEffect(() => {
+    if (authMode !== 'authenticated') {
+      return;
+    }
+
+    let unsubscribeRealtime = () => {};
+    void (async () => {
+      const [token, userId] = await Promise.all([getAccessToken(), getAuthenticatedUserId()]);
+      await registerExpoPushTokenIfSupported({ authToken: token });
+      if (userId) {
+        unsubscribeRealtime = subscribeRealtimeSync(userId, () => {
+          void syncNow();
+        });
+      }
+      await syncNow(token ?? undefined);
+    })();
+
+    return () => {
+      unsubscribeRealtime();
+    };
+  }, [authMode, syncNow]);
 
   if (!introDone) {
     return <IntroSplash themeMode={themeMode} onFinish={() => setIntroDone(true)} />;

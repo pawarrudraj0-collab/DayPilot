@@ -109,3 +109,27 @@ export function parseQuickCaptureLine(rawInput: string): ParsedQuickCaptureTask 
     loudReminder: true,
   };
 }
+
+export function isMultiClauseQuickCapture(rawInput: string): boolean {
+  const normalized = rawInput.trim();
+  if (!normalized) return false;
+  if (/[,;]\s*/.test(normalized)) return true;
+  if (/\s+(?:and|then)\s+/i.test(normalized)) return true;
+  return false;
+}
+
+export function splitQuickCaptureClauses(rawInput: string): ParsedQuickCaptureTask[] {
+  const parts = rawInput
+    .split(/(?:,|;|\band\b|\bthen\b)/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const parsed: ParsedQuickCaptureTask[] = [];
+  for (const part of parts) {
+    const item = parseQuickCaptureLine(part);
+    if (item) {
+      parsed.push(item);
+    }
+  }
+  return parsed;
+}

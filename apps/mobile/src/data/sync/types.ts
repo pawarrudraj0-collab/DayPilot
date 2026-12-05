@@ -67,6 +67,10 @@ export interface SyncApiClient {
     token: string,
     request: { instruction: string; timezone: string; task_titles: string[] },
   ) => Promise<unknown>;
+  registerDevicePushToken?: (
+    token: string,
+    request: { expo_push_token: string; platform: 'android' | 'ios' | 'web'; device_name?: string },
+  ) => Promise<{ status: string; token_id: string; platform: string }>;
 }
 
 export interface SyncRunResult {

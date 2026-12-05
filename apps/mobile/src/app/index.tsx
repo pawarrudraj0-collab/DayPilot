@@ -12,10 +12,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ScheduleBlockRecord } from '@/data/db';
+import { parseQuickCaptureSmart } from '@/features/assistant/nlTaskParser';
 import { QuickCaptureSheet } from '@/features/assistant/QuickCaptureSheet';
-import { parseQuickCaptureLine } from '@/features/shared/quickCaptureParser';
 import { getThemePalette } from '@/features/shared/theme';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
+import { DailyMomentumCard } from '@/features/timeline/DailyMomentumCard';
 import { NowNextCard } from '@/features/timeline/NowNextCard';
 import { ReschedulePreviewModal } from '@/features/timeline/ReschedulePreviewModal';
 import { TodayTimeline } from '@/features/timeline/TodayTimeline';
@@ -40,6 +41,8 @@ export default function TodayScreen() {
     conflicts,
     pendingProposal,
     themeMode,
+    authMode,
+    syncStatus,
     loadRoutine,
     saveTask,
     completeTaskAndBlock,
@@ -49,6 +52,8 @@ export default function TodayScreen() {
     confirmPendingProposal,
     cancelPendingProposal,
     toggleThemeMode,
+    rolloverUnfinishedToTomorrow,
+    syncNow,
     clearError,
   } = useRoutineStore();
   const palette = getThemePalette(themeMode);
@@ -69,13 +74,33 @@ export default function TodayScreen() {
   }, []);
 
   const handleQuickAdd = async () => {
-    const parsed = parseQuickCaptureLine(quickText);
-    if (!parsed) {
+    const trimmed = quickText.trim();
+    if (!trimmed) {
       return;
     }
     setQuickText('');
-    await saveTask(parsed);
+    const { items } = await parseQuickCaptureSmart({
+      text: trimmed,
+      timezone: preferences?.timezone ?? 'UTC',
+      referenceDate: targetDateIso,
+    });
+    for (const item of items) {
+      await saveTask(item);
+    }
   };
+
+  const syncLabel =
+    authMode === 'offline'
+      ? 'Offline Local'
+      : syncStatus === 'syncing'
+        ? 'Syncing...'
+        : syncStatus === 'synced'
+          ? 'Synced'
+          : syncStatus === 'error'
+            ? 'Sync Error'
+            : syncStatus === 'offline'
+              ? 'Offline'
+              : 'Ready';
 
   const handleEditBlock = (block: ScheduleBlockRecord) => {
     const linkedTask = block.taskId ? tasks.find((t) => t.id === block.taskId) : undefined;
@@ -97,7 +122,18 @@ export default function TodayScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.header}>
           <View>
-            <Text style={[styles.heading, { color: palette.text }]}>Today</Text>
+            <View style={styles.titleRow}>
+              <Text style={[styles.heading, { color: palette.text }]}>Today</Text>
+              <Pressable
+                testID="sync-status-pill"
+                style={[styles.syncPill, { backgroundColor: palette.pillBg, borderColor: palette.border }]}
+                onPress={() => void syncNow()}
+              >
+                <Text style={[styles.syncPillText, { color: palette.textMuted }]}>
+                  {syncLabel}
+                </Text>
+              </Pressable>
+            </View>
             <Text style={[styles.dateSubtitle, { color: palette.textMuted }]}>
               {targetDateIso}
             </Text>
@@ -174,6 +210,14 @@ export default function TodayScreen() {
             if (block.taskId) {
               void completeTaskAndBlock(block.taskId, block.id);
             }
+          }}
+        />
+
+        <DailyMomentumCard
+          blocks={blocks}
+          themeMode={themeMode}
+          onRolloverUnfinished={async () => {
+            await rolloverUnfinishedToTomorrow();
           }}
         />
 
@@ -350,5 +394,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  syncPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  syncPillText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -79,3 +79,59 @@ export async function signOutSupabase(): Promise<void> {
     await client.auth.signOut();
   }
 }
+
+export async function getAuthenticatedUserId(): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return null;
+  }
+  const { data } = await client.auth.getSession();
+  return data.session?.user?.id ?? null;
+}
+
+export function subscribeRealtimeSync(
+  userId: string,
+  onRemoteChange: () => void,
+): () => void {
+  const client = getSupabaseClient();
+  if (!client || !userId) {
+    return () => {};
+  }
+
+  try {
+    const channel = client
+      .channel(`daypilot-sync-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tasks', filter: `user_id=eq.${userId}` },
+        () => onRemoteChange(),
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'schedule_blocks',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => onRemoteChange(),
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_preferences',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => onRemoteChange(),
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  } catch {
+    return () => {};
+  }
+}

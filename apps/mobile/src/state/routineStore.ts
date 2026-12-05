@@ -253,6 +253,7 @@ export interface RoutineState {
   checkDueReminders: (nowMs?: number) => void;
   triggerTestLoudReminder: () => void;
   dismissActiveReminder: () => void;
+  rolloverUnfinishedToTomorrow: (todayKey?: string) => Promise<number>;
   clearError: () => void;
 }
 
@@ -811,6 +812,9 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   },
 
   syncNow: async (overrideToken?: string) => {
+    if (get().syncStatus === 'syncing') {
+      return;
+    }
     set({ syncStatus: 'syncing', error: null });
     try {
       if (typeof NetInfo.fetch === 'function') {
@@ -1005,5 +1009,69 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
           ? dismissedReminderIds
           : [...dismissedReminderIds, activeReminderBlock.id],
     });
+  },
+
+  rolloverUnfinishedToTomorrow: async (todayKey?: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const db = await initializeDatabase();
+      const blocks = await listScheduleBlocks(db);
+      const now = new Date();
+      const resolvedToday =
+        todayKey ??
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+          now.getDate(),
+        ).padStart(2, '0')}`;
+
+      const [ty, tm, td] = resolvedToday.split('-').map(Number);
+      const tomorrowBase = new Date(ty, tm - 1, td + 1);
+      let rolledCount = 0;
+
+      for (const block of blocks) {
+        if (block.deletedAt !== null || block.status !== 'planned') continue;
+        const start = new Date(block.startAt);
+        const end = new Date(block.endAt);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+
+        const blockKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(
+          2,
+          '0',
+        )}-${String(start.getDate()).padStart(2, '0')}`;
+        if (blockKey > resolvedToday) continue;
+
+        const durationMs = Math.max(5 * 60_000, end.getTime() - start.getTime());
+        const nextStart = new Date(
+          tomorrowBase.getFullYear(),
+          tomorrowBase.getMonth(),
+          tomorrowBase.getDate(),
+          start.getHours(),
+          start.getMinutes(),
+          0,
+          0,
+        );
+        const nextEnd = new Date(nextStart.getTime() + durationMs);
+
+        await updateScheduleBlock(
+          block.id,
+          {
+            startAt: nextStart.toISOString(),
+            endAt: nextEnd.toISOString(),
+          },
+          db,
+        );
+        rolledCount += 1;
+      }
+
+      const updatedBlocks = await listScheduleBlocks(db);
+      set({ isLoading: false, blocks: updatedBlocks });
+      await get().reconcileAllNotifications();
+      return rolledCount;
+    } catch (err) {
+      set({
+        isLoading: false,
+        error: err instanceof Error ? err.message : 'Failed to roll over unfinished blocks',
+      });
+      return 0;
+    }
   },
 }));

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import { createSyncApiClient, getAccessToken, type SyncApiClient } from '@/data/sync';
+import {
+  isMultiClauseQuickCapture,
+  parseQuickCaptureLine,
+  splitQuickCaptureClauses,
+} from '@/features/shared/quickCaptureParser';
 import type { SaveTaskInput } from '@/state/routineStore';
 
 export const aiTaskProposalSchema = z.object({
@@ -124,4 +129,61 @@ export async function parseNaturalLanguageTask(params: {
           : 'AI unavailable. Use manual "+ Add".',
     };
   }
+}
+
+export async function parseQuickCaptureSmart(params: {
+  text: string;
+  timezone: string;
+  referenceDate?: string;
+  token?: string | null;
+  apiClient?: SyncApiClient;
+}): Promise<{ items: SaveTaskInput[]; usedAi: boolean }> {
+  const trimmed = params.text.trim();
+  if (!trimmed) {
+    return { items: [], usedAi: false };
+  }
+
+  if (!isMultiClauseQuickCapture(trimmed)) {
+    const single = parseQuickCaptureLine(trimmed);
+    return { items: single ? [single] : [], usedAi: false };
+  }
+
+  const token = params.token !== undefined ? params.token : await getAccessToken();
+  const offlineClauses = splitQuickCaptureClauses(trimmed);
+
+  if (!token) {
+    return { items: offlineClauses, usedAi: false };
+  }
+
+  const clauses = trimmed
+    .split(/(?:,|;|\band\b|\bthen\b)/i)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  const aiItems: SaveTaskInput[] = [];
+  let usedAi = false;
+
+  for (const clause of clauses) {
+    const aiRes = await parseNaturalLanguageTask({
+      text: clause,
+      timezone: params.timezone,
+      referenceDate: params.referenceDate,
+      token,
+      apiClient: params.apiClient,
+    });
+    if (aiRes.ok && aiRes.proposalInput) {
+      aiItems.push({ ...aiRes.proposalInput, loudReminder: true });
+      usedAi = true;
+    } else {
+      const localFallback = parseQuickCaptureLine(clause);
+      if (localFallback) {
+        aiItems.push(localFallback);
+      }
+    }
+  }
+
+  return {
+    items: aiItems.length > 0 ? aiItems : offlineClauses,
+    usedAi,
+  };
 }

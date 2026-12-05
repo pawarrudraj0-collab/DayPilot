@@ -118,5 +118,25 @@ export function createSyncApiClient(baseUrl: string = resolveApiBaseUrl()): Sync
 
       return response.json();
     },
+
+    async registerDevicePushToken(
+      token: string,
+      request: { expo_push_token: string; platform: 'android' | 'ios' | 'web'; device_name?: string },
+    ): Promise<{ status: string; token_id: string; platform: string }> {
+      const response = await fetch(`${baseUrl}/v1/devices/push-token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Push token registration failed with HTTP ${response.status}`);
+      }
+
+      return (await response.json()) as { status: string; token_id: string; platform: string };
+    },
   };
 }
