@@ -1,11 +1,23 @@
-import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
+import { openDatabaseAsync, openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
+import { Platform } from 'react-native';
 
 import { MIGRATIONS } from './migrations';
 
 const DEFAULT_DB_NAME = 'daypilot.db';
+const WEB_WORKER_NOT_READY_FRAGMENT = 'SQLite web worker has not finished loading';
 
 let dbInstance: SQLiteDatabase | null = null;
 let initializedDb: SQLiteDatabase | null = null;
+let pendingInitPromise: Promise<SQLiteDatabase> | null = null;
+
+function isWebWorkerNotReadyError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes(WEB_WORKER_NOT_READY_FRAGMENT);
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export function getDatabase(dbName: string = DEFAULT_DB_NAME): SQLiteDatabase {
   if (!dbInstance) {
@@ -17,6 +29,7 @@ export function getDatabase(dbName: string = DEFAULT_DB_NAME): SQLiteDatabase {
 export function setDatabaseInstance(db: SQLiteDatabase | null): void {
   dbInstance = db;
   initializedDb = null;
+  pendingInitPromise = null;
 }
 
 export async function applyMigrations(db: SQLiteDatabase): Promise<number> {
@@ -39,16 +52,65 @@ export async function applyMigrations(db: SQLiteDatabase): Promise<number> {
   return currentVersion;
 }
 
-export async function initializeDatabase(dbName: string = DEFAULT_DB_NAME): Promise<SQLiteDatabase> {
-  const db = getDatabase(dbName);
-  if (initializedDb !== db) {
-    await applyMigrations(db);
-    initializedDb = db;
+async function openDatabaseWithWebSupport(dbName: string): Promise<SQLiteDatabase> {
+  if (dbInstance) {
+    return dbInstance;
   }
-  return db;
+
+  if (Platform.OS === 'web' && typeof openDatabaseAsync === 'function') {
+    dbInstance = await openDatabaseAsync(dbName);
+    return dbInstance;
+  }
+
+  dbInstance = openDatabaseSync(dbName);
+  return dbInstance;
+}
+
+export async function initializeDatabase(
+  dbName: string = DEFAULT_DB_NAME,
+  options: { maxWorkerRetries?: number; retryDelayMs?: number } = {},
+): Promise<SQLiteDatabase> {
+  if (dbInstance && initializedDb === dbInstance) {
+    return dbInstance;
+  }
+
+  if (pendingInitPromise) {
+    return pendingInitPromise;
+  }
+
+  const maxRetries = options.maxWorkerRetries ?? 6;
+  const baseDelayMs = options.retryDelayMs ?? 120;
+
+  pendingInitPromise = (async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      try {
+        const db = await openDatabaseWithWebSupport(dbName);
+        if (initializedDb !== db) {
+          await applyMigrations(db);
+          initializedDb = db;
+        }
+        return db;
+      } catch (err) {
+        lastError = err;
+        if (!isWebWorkerNotReadyError(err) || attempt === maxRetries) {
+          throw err;
+        }
+        await sleep(baseDelayMs * (attempt + 1));
+      }
+    }
+    throw lastError;
+  })();
+
+  try {
+    return await pendingInitPromise;
+  } finally {
+    pendingInitPromise = null;
+  }
 }
 
 export async function closeDatabase(): Promise<void> {
+  pendingInitPromise = null;
   if (dbInstance) {
     await dbInstance.closeAsync();
     dbInstance = null;

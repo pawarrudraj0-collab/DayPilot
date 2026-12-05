@@ -68,6 +68,7 @@ function mockCreateNodeSqliteAdapter(): SQLiteDatabase {
 
 jest.mock('expo-sqlite', () => ({
   openDatabaseSync: () => mockCreateNodeSqliteAdapter(),
+  openDatabaseAsync: async () => mockCreateNodeSqliteAdapter(),
 }));
 
 describe('Phase 2 SQLite schema & repositories', () => {
@@ -265,5 +266,50 @@ describe('Phase 2 SQLite schema & repositories', () => {
 
     expect(await getTaskById('task-rollback-1', db, true)).toBeNull();
     expect(await listAllSyncOperations(db)).toHaveLength(0);
+  });
+
+  it('retries Web SQLite initialization while web worker is still loading and surfaces real errors', async () => {
+    const { Platform } = require('react-native') as { Platform: { OS: string } };
+    const originalOs = Platform.OS;
+    Platform.OS = 'web';
+
+    try {
+      await closeDatabase();
+      const expoSqlite = require('expo-sqlite') as {
+        openDatabaseAsync: jest.Mock | (() => Promise<SQLiteDatabase>);
+      };
+      const originalOpenAsync = expoSqlite.openDatabaseAsync;
+      let attempts = 0;
+
+      expoSqlite.openDatabaseAsync = async () => {
+        attempts += 1;
+        if (attempts < 3) {
+          throw new Error(
+            'The SQLite web worker has not finished loading. Retry after the worker has finished loading.',
+          );
+        }
+        return mockCreateNodeSqliteAdapter();
+      };
+
+      const webDb = await initializeDatabase('daypilot-web-retry.db', {
+        maxWorkerRetries: 4,
+        retryDelayMs: 5,
+      });
+      expect(attempts).toBe(3);
+      const versionRow = await webDb.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
+      expect(versionRow?.user_version).toBe(1);
+
+      await closeDatabase();
+      expoSqlite.openDatabaseAsync = async () => {
+        throw new Error('Fatal disk failure');
+      };
+      await expect(
+        initializeDatabase('daypilot-web-fail.db', { maxWorkerRetries: 3, retryDelayMs: 5 }),
+      ).rejects.toThrow('Fatal disk failure');
+
+      expoSqlite.openDatabaseAsync = originalOpenAsync;
+    } finally {
+      Platform.OS = originalOs;
+    }
   });
 });
