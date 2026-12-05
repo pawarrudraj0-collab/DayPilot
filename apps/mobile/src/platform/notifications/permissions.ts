@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
+import { isExpoGo } from './channels';
 import type { NotificationPermissionState } from './types';
 
 function mapPermissionStatus(
@@ -11,27 +13,43 @@ function mapPermissionStatus(
 }
 
 export async function getNotificationPermissionStatus(): Promise<NotificationPermissionState> {
-  if (typeof Notifications.getPermissionsAsync !== 'function') {
+  if (Platform.OS === 'web' || (Platform.OS === 'android' && isExpoGo())) {
     return { status: 'undetermined', canAskAgain: true };
   }
 
-  const response = await Notifications.getPermissionsAsync();
-  return {
-    status: mapPermissionStatus(response.status),
-    canAskAgain: response.canAskAgain ?? true,
-  };
+  try {
+    if (typeof Notifications.getPermissionsAsync !== 'function') {
+      return { status: 'undetermined', canAskAgain: true };
+    }
+
+    const response = await Notifications.getPermissionsAsync();
+    return {
+      status: mapPermissionStatus(response.status),
+      canAskAgain: response.canAskAgain ?? true,
+    };
+  } catch {
+    return { status: 'undetermined', canAskAgain: true };
+  }
 }
 
 export async function requestNotificationPermissions(): Promise<NotificationPermissionState> {
-  if (typeof Notifications.requestPermissionsAsync !== 'function') {
+  if (Platform.OS === 'web' || (Platform.OS === 'android' && isExpoGo())) {
     return { status: 'undetermined', canAskAgain: true };
   }
 
-  const response = await Notifications.requestPermissionsAsync();
-  return {
-    status: mapPermissionStatus(response.status),
-    canAskAgain: response.canAskAgain ?? true,
-  };
+  try {
+    if (typeof Notifications.requestPermissionsAsync !== 'function') {
+      return { status: 'undetermined', canAskAgain: true };
+    }
+
+    const response = await Notifications.requestPermissionsAsync();
+    return {
+      status: mapPermissionStatus(response.status),
+      canAskAgain: response.canAskAgain ?? true,
+    };
+  } catch {
+    return { status: 'undetermined', canAskAgain: true };
+  }
 }
 
 export function getAndroidBatteryOptimizationGuidance(): string[] {

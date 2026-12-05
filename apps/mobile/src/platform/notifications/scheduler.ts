@@ -186,7 +186,11 @@ export async function reconcileNotifications(
     }
 
     if (existing.platformNotificationId) {
-      await Notifications.cancelScheduledNotificationAsync(existing.platformNotificationId);
+      try {
+        await Notifications.cancelScheduledNotificationAsync(existing.platformNotificationId);
+      } catch {
+        // Ignore platform cancel errors on unsupported runtimes
+      }
     }
     await updateNotificationSchedule(existing.id, { status: 'cancelled' }, db);
     cancelledCount += 1;
@@ -197,23 +201,30 @@ export async function reconcileNotifications(
       continue;
     }
 
-    const platformNotificationId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: `Upcoming: ${candidate.title}`,
-        body: 'Scheduled block is starting now.',
-        categoryIdentifier: NOTIFICATION_CATEGORY_ID,
-        data: {
-          scheduleBlockId: candidate.scheduleBlockId,
-          taskId: candidate.taskId,
-          title: candidate.title,
-        },
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: new Date(candidate.triggerAt),
-        channelId: candidate.channelId,
-      },
-    });
+    let platformNotificationId: string | null = null;
+    try {
+      if (typeof Notifications.scheduleNotificationAsync === 'function') {
+        platformNotificationId = await Notifications.scheduleNotificationAsync({
+          content: {
+            title: `Upcoming: ${candidate.title}`,
+            body: 'Scheduled block is starting now.',
+            categoryIdentifier: NOTIFICATION_CATEGORY_ID,
+            data: {
+              scheduleBlockId: candidate.scheduleBlockId,
+              taskId: candidate.taskId,
+              title: candidate.title,
+            },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: new Date(candidate.triggerAt),
+            channelId: candidate.channelId,
+          },
+        });
+      }
+    } catch {
+      platformNotificationId = null;
+    }
 
     await createNotificationSchedule(
       {

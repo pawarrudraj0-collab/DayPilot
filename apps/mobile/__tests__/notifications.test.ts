@@ -14,7 +14,9 @@ import {
   updateScheduleBlock,
 } from '@/data/db';
 import {
+  ensureAndroidNotificationChannels,
   handleNotificationActionResponse,
+  initializeNotificationPlatform,
   isWithinQuietHours,
   NOTIFICATION_ACTION_COMPLETE,
   NOTIFICATION_ACTION_SNOOZE_15M,
@@ -69,9 +71,19 @@ function mockCreateNodeSqliteAdapter(): SQLiteDatabase {
 
 const mockScheduleNotificationAsync = jest.fn(async () => 'platform-notif-1');
 const mockCancelScheduledNotificationAsync = jest.fn(async () => {});
+const mockSetNotificationChannelAsync = jest.fn(async () => {});
+const mockSetNotificationCategoryAsync = jest.fn(async () => {});
+const mockSetNotificationHandler = jest.fn();
 
 jest.mock('expo-sqlite', () => ({
   openDatabaseSync: () => mockCreateNodeSqliteAdapter(),
+}));
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    appOwnership: null,
+  },
 }));
 
 jest.mock('expo-notifications', () => ({
@@ -81,6 +93,11 @@ jest.mock('expo-notifications', () => ({
   AndroidImportance: {
     HIGH: 4,
   },
+  setNotificationHandler: (...args: unknown[]) => mockSetNotificationHandler(...args),
+  setNotificationChannelAsync: (...args: unknown[]) =>
+    (mockSetNotificationChannelAsync as (...a: unknown[]) => Promise<void>)(...args),
+  setNotificationCategoryAsync: (...args: unknown[]) =>
+    (mockSetNotificationCategoryAsync as (...a: unknown[]) => Promise<void>)(...args),
   scheduleNotificationAsync: (...args: unknown[]) =>
     (mockScheduleNotificationAsync as (...a: unknown[]) => Promise<string>)(...args),
   cancelScheduledNotificationAsync: (...args: unknown[]) =>
@@ -261,5 +278,28 @@ describe('Phase 5 Android local notifications', () => {
     expect(completedTask?.status).toBe('completed');
     expect(completedBlock?.status).toBe('completed');
     expect(await listActiveNotificationSchedules(db)).toHaveLength(0);
+  });
+
+  it('gracefully degrades when Android channel setup rejects or runs inside Expo Go', async () => {
+    const { Platform } = require('react-native') as { Platform: { OS: string } };
+    const originalOs = Platform.OS;
+    Platform.OS = 'android';
+
+    try {
+      mockSetNotificationChannelAsync.mockRejectedValueOnce(
+        new Error('java.lang.NullPointerException'),
+      );
+      await expect(initializeNotificationPlatform()).resolves.toBeUndefined();
+
+      const Constants = require('expo-constants').default as { appOwnership: string | null };
+      Constants.appOwnership = 'expo';
+      mockSetNotificationChannelAsync.mockClear();
+
+      await expect(ensureAndroidNotificationChannels()).resolves.toBeUndefined();
+      expect(mockSetNotificationChannelAsync).not.toHaveBeenCalled();
+      Constants.appOwnership = null;
+    } finally {
+      Platform.OS = originalOs;
+    }
   });
 });

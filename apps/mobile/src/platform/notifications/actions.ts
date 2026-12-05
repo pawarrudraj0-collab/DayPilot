@@ -91,22 +91,26 @@ export async function handleNotificationActionResponse(
 export function registerNotificationResponseListener(
   onActionHandled?: () => Promise<void> | void,
 ): () => void {
-  if (typeof Notifications.addNotificationResponseReceivedListener !== 'function') {
+  try {
+    if (typeof Notifications.addNotificationResponseReceivedListener !== 'function') {
+      return () => {};
+    }
+
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const rawData = response.notification.request.content.data as
+        | { scheduleBlockId?: string; taskId?: string | null; title?: string }
+        | undefined;
+
+      void handleNotificationActionResponse({
+        actionIdentifier: response.actionIdentifier,
+        data: rawData ?? {},
+      }).then(() => onActionHandled?.());
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  } catch {
     return () => {};
   }
-
-  const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const rawData = response.notification.request.content.data as
-      | { scheduleBlockId?: string; taskId?: string | null; title?: string }
-      | undefined;
-
-    void handleNotificationActionResponse({
-      actionIdentifier: response.actionIdentifier,
-      data: rawData ?? {},
-    }).then(() => onActionHandled?.());
-  });
-
-  return () => {
-    subscription.remove();
-  };
 }
