@@ -20,5 +20,5 @@ def readiness_check(
         "status": "ok",
         "app_env": settings.app_env,
         "supabase_configured": bool(settings.supabase_url and settings.supabase_anon_key),
-        "ai_configured": bool(settings.gemini_api_key),
+        "ai_configured": bool(settings.gemini_api_key or settings.gemini_fallback_api_key),
     }

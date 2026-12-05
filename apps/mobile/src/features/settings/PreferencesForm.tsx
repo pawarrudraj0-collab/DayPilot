@@ -193,9 +193,16 @@ export function PreferencesForm({
         ) : null}
       </View>
 
-      <View style={styles.notificationCard}>
-        <Text style={styles.sectionHeading}>Android Notifications &amp; Reliability</Text>
-        <Text style={styles.permissionStatus}>
+      <View
+        style={[
+          styles.notificationCard,
+          { backgroundColor: palette.card, borderColor: palette.border },
+        ]}
+      >
+        <Text style={[styles.sectionHeading, { color: palette.text }]}>
+          Android Notifications &amp; Reliability
+        </Text>
+        <Text style={[styles.permissionStatus, { color: palette.textMuted }]}>
           Permission Status: {notificationPermission?.status ?? 'undetermined'}
         </Text>
         {notificationPermission?.status !== 'granted' && onRequestNotificationPermission ? (
@@ -208,19 +215,28 @@ export function PreferencesForm({
           </Pressable>
         ) : null}
         {batteryGuidance.map((tip, index) => (
-          <Text key={index} style={styles.guidanceText}>
+          <Text key={index} style={[styles.guidanceText, { color: palette.textMuted }]}>
             • {tip}
           </Text>
         ))}
       </View>
 
-      <View style={styles.notificationCard}>
-        <Text style={styles.sectionHeading}>Cloud Sync &amp; API</Text>
+      <View
+        style={[
+          styles.notificationCard,
+          { backgroundColor: palette.card, borderColor: palette.border },
+        ]}
+      >
+        <Text style={[styles.sectionHeading, { color: palette.text }]}>Cloud Sync &amp; API</Text>
         {apiTargetUrl ? (
-          <Text style={styles.guidanceText}>API Target: {apiTargetUrl}</Text>
+          <Text style={[styles.guidanceText, { color: palette.textMuted }]}>
+            API Target: {apiTargetUrl}
+          </Text>
         ) : null}
         {apiConnectionStatus ? (
-          <Text style={styles.guidanceText}>API Health: {apiConnectionStatus}</Text>
+          <Text style={[styles.guidanceText, { color: palette.textMuted }]}>
+            API Health: {apiConnectionStatus}
+          </Text>
         ) : null}
         {onCheckApiHealth ? (
           <Pressable
@@ -231,10 +247,10 @@ export function PreferencesForm({
             <Text style={styles.permissionButtonText}>Test API Connection</Text>
           </Pressable>
         ) : null}
-        <Text style={styles.permissionStatus}>
+        <Text style={[styles.permissionStatus, { color: palette.textMuted }]}>
           Status: {syncStatus} {lastSyncedAt ? `• Last synced: ${lastSyncedAt}` : ''}
         </Text>
-        <Text testID="sync-conflict-count" style={styles.guidanceText}>
+        <Text testID="sync-conflict-count" style={[styles.guidanceText, { color: palette.textMuted }]}>
           Conflicts: {syncConflicts.length}
         </Text>
         {syncConflicts.map((conflict, idx) => (

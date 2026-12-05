@@ -81,6 +81,7 @@ export default function PlannerScreen() {
             tasks={tasks}
             blocks={blocks}
             conflicts={conflicts}
+            themeMode={themeMode}
             onEditTask={handleEditTask}
             onDeleteTask={(taskId) => void deleteTaskAndBlocks(taskId)}
           />

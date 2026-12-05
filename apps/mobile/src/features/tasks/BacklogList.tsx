@@ -2,11 +2,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ScheduleBlockRecord, TaskRecord } from '@/data/db';
 import type { ConflictItem } from '@/domain/scheduler';
+import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 
 export interface BacklogListProps {
   tasks: TaskRecord[];
   blocks: ScheduleBlockRecord[];
   conflicts: ConflictItem[];
+  themeMode?: ThemeMode;
   onEditTask: (task: TaskRecord) => void;
   onDeleteTask: (taskId: string) => void;
 }
@@ -15,9 +17,11 @@ export function BacklogList({
   tasks,
   blocks,
   conflicts,
+  themeMode = 'light',
   onEditTask,
   onDeleteTask,
 }: BacklogListProps) {
+  const palette = getThemePalette(themeMode);
   const scheduledTaskIds = new Set(blocks.map((b) => b.taskId).filter(Boolean));
 
   return (
@@ -34,19 +38,37 @@ export function BacklogList({
       ) : null}
 
       {tasks.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>No tasks in your backlog</Text>
-          <Text style={styles.emptySubtitle}>Tap &quot;+ Add Task&quot; to plan your day.</Text>
+        <View
+          style={[
+            styles.emptyCard,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}
+        >
+          <Text style={[styles.emptyTitle, { color: palette.text }]}>No tasks in your backlog</Text>
+          <Text style={[styles.emptySubtitle, { color: palette.textMuted }]}>
+            Tap &quot;+ Add Task&quot; to plan your day.
+          </Text>
         </View>
       ) : (
         tasks.map((task) => {
           const isScheduled = scheduledTaskIds.has(task.id);
           return (
-            <View key={task.id} style={styles.card}>
+            <View
+              key={task.id}
+              style={[
+                styles.card,
+                { backgroundColor: palette.card, borderColor: palette.border },
+              ]}
+            >
               <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>{task.title}</Text>
-                <View style={[styles.badge, isScheduled ? styles.scheduledBadge : styles.backlogBadge]}>
-                  <Text style={styles.badgeText}>
+                <Text style={[styles.cardTitle, { color: palette.text }]}>{task.title}</Text>
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: isScheduled ? palette.flexibleBadgeBg : palette.pillBg },
+                  ]}
+                >
+                  <Text style={[styles.badgeText, { color: palette.text }]}>
                     {task.status === 'completed'
                       ? 'Completed'
                       : isScheduled
@@ -56,7 +78,7 @@ export function BacklogList({
                 </View>
               </View>
 
-              <Text style={styles.meta}>
+              <Text style={[styles.meta, { color: palette.textMuted }]}>
                 {task.estimatedMinutes}m • Priority: {task.priority.toUpperCase()}
                 {task.dueAt ? ` • Due ${task.dueAt}` : ''}
               </Text>
