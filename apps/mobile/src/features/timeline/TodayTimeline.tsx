@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ScheduleBlockRecord } from '@/data/db';
 import type { ConflictItem } from '@/domain/scheduler';
 import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
+import { formatIsoToLocalAmPm } from '@/features/shared/timeFormat';
 
 export interface TodayTimelineProps {
   blocks: ScheduleBlockRecord[];
@@ -84,7 +85,7 @@ export function TodayTimeline({
             >
               <View style={styles.topRow}>
                 <Text style={[styles.timeText, { color: palette.textMuted }]}>
-                  {formatIsoTime(block.startAt)} – {formatIsoTime(block.endAt)}
+                  {formatIsoToLocalAmPm(block.startAt)} – {formatIsoToLocalAmPm(block.endAt)}
                 </Text>
                 <View
                   style={[

@@ -1,19 +1,12 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { RescheduleProposal } from '@/domain/scheduler';
+import { formatIsoToLocalAmPm } from '@/features/shared/timeFormat';
 
 export interface ReschedulePreviewModalProps {
   proposal: RescheduleProposal | null;
   onConfirm: () => void;
   onCancel: () => void;
-}
-
-function formatTimeShort(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toISOString().slice(11, 16);
 }
 
 export function ReschedulePreviewModal({
@@ -42,9 +35,11 @@ export function ReschedulePreviewModal({
                 <View key={diff.blockId} style={styles.diffRow}>
                   <Text style={styles.diffTitle}>{diff.title}</Text>
                   <Text style={styles.diffTimes}>
-                    {formatTimeShort(diff.beforeStartAt)}–{formatTimeShort(diff.beforeEndAt)}
+                    {formatIsoToLocalAmPm(diff.beforeStartAt)}–
+                    {formatIsoToLocalAmPm(diff.beforeEndAt)}
                     {'  →  '}
-                    {formatTimeShort(diff.afterStartAt)}–{formatTimeShort(diff.afterEndAt)}
+                    {formatIsoToLocalAmPm(diff.afterStartAt)}–
+                    {formatIsoToLocalAmPm(diff.afterEndAt)}
                   </Text>
                   <Text style={styles.diffReason}>{diff.reason}</Text>
                 </View>

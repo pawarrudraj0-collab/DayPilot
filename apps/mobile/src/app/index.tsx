@@ -165,6 +165,7 @@ export default function TodayScreen() {
 
       <TaskFormModal
         visible={taskModalVisible}
+        themeMode={themeMode}
         initialValue={editingTask}
         onClose={() => setTaskModalVisible(false)}
         onSave={saveTask}

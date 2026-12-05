@@ -36,7 +36,11 @@ export interface PreferencesFormProps {
   apiTargetUrl?: string;
   apiConnectionStatus?: string | null;
   themeMode?: ThemeMode;
+  authMode?: 'pending' | 'authenticated' | 'offline';
+  authEmail?: string | null;
   onToggleTheme?: () => void;
+  onTestLoudReminder?: () => void;
+  onSignOut?: () => void;
   onCheckApiHealth?: () => Promise<void>;
   onSyncNow?: () => Promise<void>;
   onAcknowledgeConflict?: (entityType: string, entityId: string) => void;
@@ -56,7 +60,11 @@ export function PreferencesForm({
   apiTargetUrl,
   apiConnectionStatus = null,
   themeMode = 'light',
+  authMode = 'offline',
+  authEmail = null,
   onToggleTheme,
+  onTestLoudReminder,
+  onSignOut,
   onCheckApiHealth,
   onSyncNow,
   onAcknowledgeConflict,
@@ -214,6 +222,15 @@ export function PreferencesForm({
             <Text style={styles.permissionButtonText}>Enable Notifications</Text>
           </Pressable>
         ) : null}
+        {onTestLoudReminder ? (
+          <Pressable
+            testID="btn-test-loud-reminder"
+            style={[styles.permissionButton, { backgroundColor: palette.accent }]}
+            onPress={onTestLoudReminder}
+          >
+            <Text style={styles.permissionButtonText}>Test Loud Reminder &amp; Voice</Text>
+          </Pressable>
+        ) : null}
         {batteryGuidance.map((tip, index) => (
           <Text key={index} style={[styles.guidanceText, { color: palette.textMuted }]}>
             • {tip}
@@ -283,6 +300,31 @@ export function PreferencesForm({
           >
             <Text style={styles.permissionButtonText}>
               {syncStatus === 'syncing' ? 'Syncing...' : 'Sync Now'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View
+        style={[
+          styles.notificationCard,
+          { backgroundColor: palette.card, borderColor: palette.border },
+        ]}
+      >
+        <Text style={[styles.sectionHeading, { color: palette.text }]}>Account</Text>
+        <Text style={[styles.guidanceText, { color: palette.textMuted }]}>
+          {authMode === 'authenticated'
+            ? `Signed in as ${authEmail ?? 'user'}`
+            : 'Using Offline / Local Mode'}
+        </Text>
+        {onSignOut ? (
+          <Pressable
+            testID="btn-sign-out"
+            style={styles.permissionButton}
+            onPress={onSignOut}
+          >
+            <Text style={styles.permissionButtonText}>
+              {authMode === 'authenticated' ? 'Sign Out' : 'Sign In / Create Account'}
             </Text>
           </Pressable>
         ) : null}

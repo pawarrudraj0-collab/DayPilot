@@ -1,7 +1,11 @@
 import { Tabs } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
+import { AuthScreen } from '@/features/auth/AuthScreen';
+import { IntroSplash } from '@/features/auth/IntroSplash';
 import { getThemePalette } from '@/features/shared/theme';
+import { LoudReminderModal } from '@/features/timeline/LoudReminderModal';
 import {
   initializeNotificationPlatform,
   registerNotificationResponseListener,
@@ -9,32 +13,108 @@ import {
 import { useRoutineStore } from '@/state/routineStore';
 
 export default function RootLayout() {
-  const loadRoutine = useRoutineStore((state) => state.loadRoutine);
-  const themeMode = useRoutineStore((state) => state.themeMode);
+  const {
+    loadRoutine,
+    themeMode,
+    toggleThemeMode,
+    authMode,
+    authInfoMessage,
+    isLoading,
+    error,
+    signIn,
+    signUp,
+    continueOffline,
+    activeReminderBlock,
+    checkDueReminders,
+    dismissActiveReminder,
+    completeTaskAndBlock,
+    requestSlipBlock,
+  } = useRoutineStore();
+
+  const [introDone, setIntroDone] = useState(false);
   const palette = getThemePalette(themeMode);
 
   useEffect(() => {
+    void loadRoutine();
     void initializeNotificationPlatform();
     const unsubscribe = registerNotificationResponseListener(() => loadRoutine());
     return unsubscribe;
   }, [loadRoutine]);
 
+  useEffect(() => {
+    if (!introDone || authMode === 'pending') {
+      return;
+    }
+
+    checkDueReminders();
+    const interval = setInterval(() => checkDueReminders(), 15_000);
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        checkDueReminders();
+      }
+    });
+
+    return () => {
+      clearInterval(interval);
+      appStateSub.remove();
+    };
+  }, [introDone, authMode, checkDueReminders]);
+
+  if (!introDone) {
+    return <IntroSplash themeMode={themeMode} onFinish={() => setIntroDone(true)} />;
+  }
+
+  if (authMode === 'pending') {
+    return (
+      <AuthScreen
+        themeMode={themeMode}
+        isLoading={isLoading}
+        error={error}
+        infoMessage={authInfoMessage}
+        onSignIn={signIn}
+        onSignUp={signUp}
+        onContinueOffline={continueOffline}
+        onToggleTheme={() => void toggleThemeMode()}
+      />
+    );
+  }
+
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: palette.bg,
-          borderTopColor: palette.border,
-        },
-        tabBarActiveTintColor: palette.accent,
-        tabBarInactiveTintColor: palette.textMuted,
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Today' }} />
-      <Tabs.Screen name="planner" options={{ title: 'Planner' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-      <Tabs.Screen name="onboarding" options={{ href: null, title: 'Onboarding' }} />
-    </Tabs>
+    <>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarStyle: {
+            backgroundColor: palette.bg,
+            borderTopColor: palette.border,
+          },
+          tabBarActiveTintColor: palette.accent,
+          tabBarInactiveTintColor: palette.textMuted,
+        }}
+      >
+        <Tabs.Screen name="index" options={{ title: 'Today' }} />
+        <Tabs.Screen name="planner" options={{ title: 'Planner' }} />
+        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        <Tabs.Screen name="onboarding" options={{ href: null, title: 'Onboarding' }} />
+      </Tabs>
+
+      <LoudReminderModal
+        block={activeReminderBlock}
+        themeMode={themeMode}
+        onComplete={(block) => {
+          dismissActiveReminder();
+          if (block.taskId) {
+            void completeTaskAndBlock(block.taskId, block.id);
+          }
+        }}
+        onSnooze15m={(block) => {
+          dismissActiveReminder();
+          if (block.id !== 'test-loud-reminder') {
+            requestSlipBlock(block.id, 15);
+          }
+        }}
+        onDismiss={dismissActiveReminder}
+      />
+    </>
   );
 }

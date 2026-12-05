@@ -36,12 +36,20 @@ import {
   type SchedulerPreferences,
   type TaskInput,
 } from '@/domain/scheduler';
-import { reconcileNotifications } from '@/platform/notifications';
+import {
+  findDueLoudReminderBlock,
+  reconcileNotifications,
+  stopLoudAlertEffects,
+  triggerLoudAlertEffects,
+} from '@/platform/notifications';
 import { captureError } from '@/platform/observability/errorReporter';
 import type { ThemeMode } from '@/features/shared/theme';
 import {
   getAccessToken,
   runSyncCycle,
+  signInWithEmailPassword,
+  signOutSupabase,
+  signUpWithEmailPassword,
   type SyncConflictRecord,
   type SyncStatus,
 } from '@/data/sync';
@@ -65,12 +73,14 @@ export interface SaveOnboardingInput {
 export interface SaveTaskInput {
   id?: string;
   title: string;
+  notes?: string;
   estimatedMinutes: number;
   priorityLevel: 1 | 2 | 3 | 4;
   category?: string;
   deadlineAt?: string | null;
   isFixed?: boolean;
   fixedStartTime?: string;
+  loudReminder?: boolean;
   recurrence?: {
     enabled: boolean;
     frequency: RecurrenceFrequency;
@@ -202,6 +212,11 @@ export interface RoutineState {
   syncCursor: string | null;
   syncConflicts: SyncConflictRecord[];
   themeMode: ThemeMode;
+  authMode: 'pending' | 'authenticated' | 'offline';
+  authEmail: string | null;
+  authInfoMessage: string | null;
+  activeReminderBlock: ScheduleBlockRecord | null;
+  dismissedReminderIds: string[];
 
   loadRoutine: (targetDateIso?: string) => Promise<void>;
   saveOnboarding: (input: SaveOnboardingInput) => Promise<void>;
@@ -228,6 +243,13 @@ export interface RoutineState {
   clearSyncConflicts: () => void;
   toggleThemeMode: () => Promise<void>;
   setThemeMode: (mode: ThemeMode) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<void>;
+  continueOffline: () => void;
+  signOut: () => Promise<void>;
+  checkDueReminders: (nowMs?: number) => void;
+  triggerTestLoudReminder: () => void;
+  dismissActiveReminder: () => void;
   clearError: () => void;
 }
 
@@ -249,6 +271,11 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   syncCursor: null,
   syncConflicts: [],
   themeMode: 'light',
+  authMode: 'pending',
+  authEmail: null,
+  authInfoMessage: null,
+  activeReminderBlock: null,
+  dismissedReminderIds: [],
 
   clearError: () => set({ error: null }),
 
@@ -383,7 +410,8 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     try {
       const db = await initializeDatabase();
       const { preferences, targetDateIso } = get();
-      const timezone = preferences?.timezone ?? 'UTC';
+      const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const timezone = preferences?.timezone ?? deviceTz;
 
       let recurrenceRuleId: string | null = null;
       if (input.recurrence?.enabled) {
@@ -401,7 +429,11 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       }
 
       const priority = priorityLevelToDomain(input.priorityLevel);
-      const notes = input.category ? `category:${input.category}` : null;
+      const noteParts = [
+        input.category ? `category:${input.category}` : null,
+        input.notes ? input.notes : null,
+      ].filter(Boolean);
+      const notes = noteParts.length > 0 ? noteParts.join(' | ') : null;
 
       let savedTask: TaskRecord;
       if (input.id) {
@@ -859,5 +891,101 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   toggleThemeMode: async () => {
     const next: ThemeMode = get().themeMode === 'dark' ? 'light' : 'dark';
     await get().setThemeMode(next);
+  },
+
+  signIn: async (email: string, password: string) => {
+    set({ isLoading: true, error: null, authInfoMessage: null });
+    const res = await signInWithEmailPassword(email, password);
+    if (res.error || !res.accessToken) {
+      set({
+        isLoading: false,
+        error: res.error ?? 'Sign in failed. You can also continue offline.',
+      });
+      return;
+    }
+    set({
+      isLoading: false,
+      authMode: 'authenticated',
+      authEmail: email,
+      error: null,
+    });
+  },
+
+  signUp: async (email: string, password: string) => {
+    set({ isLoading: true, error: null, authInfoMessage: null });
+    const res = await signUpWithEmailPassword(email, password);
+    if (res.error) {
+      set({ isLoading: false, error: res.error });
+      return;
+    }
+    if (res.needsConfirmation) {
+      set({
+        isLoading: false,
+        authInfoMessage: 'Check your email to confirm your account, or continue offline.',
+      });
+      return;
+    }
+    set({
+      isLoading: false,
+      authMode: 'authenticated',
+      authEmail: email,
+      error: null,
+    });
+  },
+
+  continueOffline: () => {
+    set({ authMode: 'offline', error: null, authInfoMessage: null });
+  },
+
+  signOut: async () => {
+    await signOutSupabase();
+    set({ authMode: 'pending', authEmail: null, authInfoMessage: null });
+  },
+
+  checkDueReminders: (nowMs: number = Date.now()) => {
+    const { blocks, dismissedReminderIds, activeReminderBlock } = get();
+    if (activeReminderBlock) {
+      return;
+    }
+    const due = findDueLoudReminderBlock(blocks, new Set(dismissedReminderIds), nowMs);
+    if (due) {
+      triggerLoudAlertEffects(due.title);
+      set({ activeReminderBlock: due });
+    }
+  },
+
+  triggerTestLoudReminder: () => {
+    const now = new Date();
+    const end = new Date(now.getTime() + 15 * 60_000);
+    const sampleBlock: ScheduleBlockRecord = {
+      id: 'test-loud-reminder',
+      taskId: null,
+      title: 'Study Time (Test Alert)',
+      startAt: now.toISOString(),
+      endAt: end.toISOString(),
+      status: 'planned',
+      isLocked: false,
+      version: 1,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      deletedAt: null,
+    };
+    triggerLoudAlertEffects('Study');
+    set({ activeReminderBlock: sampleBlock });
+  },
+
+  dismissActiveReminder: () => {
+    stopLoudAlertEffects();
+    const { activeReminderBlock, dismissedReminderIds } = get();
+    if (!activeReminderBlock) {
+      return;
+    }
+    set({
+      activeReminderBlock: null,
+      dismissedReminderIds:
+        activeReminderBlock.id === 'test-loud-reminder'
+          ? dismissedReminderIds
+          : [...dismissedReminderIds, activeReminderBlock.id],
+    });
   },
 }));

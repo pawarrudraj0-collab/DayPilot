@@ -25,12 +25,16 @@ export default function SettingsScreen() {
     lastSyncedAt,
     syncConflicts,
     themeMode,
+    authMode,
+    authEmail,
     loadRoutine,
     updatePreferences,
     syncNow,
     acknowledgeSyncConflict,
     clearSyncConflicts,
     toggleThemeMode,
+    triggerTestLoudReminder,
+    signOut,
   } = useRoutineStore();
   const palette = getThemePalette(themeMode);
 
@@ -77,7 +81,11 @@ export default function SettingsScreen() {
           apiTargetUrl={apiTargetUrl}
           apiConnectionStatus={apiConnectionStatus}
           themeMode={themeMode}
+          authMode={authMode}
+          authEmail={authEmail}
           onToggleTheme={() => void toggleThemeMode()}
+          onTestLoudReminder={triggerTestLoudReminder}
+          onSignOut={() => void signOut()}
           onCheckApiHealth={async () => {
             const res = await checkApiHealth(apiTargetUrl);
             setApiConnectionStatus(res.statusText);

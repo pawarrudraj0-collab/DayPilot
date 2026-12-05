@@ -90,6 +90,7 @@ export default function PlannerScreen() {
 
       <TaskFormModal
         visible={modalVisible}
+        themeMode={themeMode}
         initialValue={editingTask}
         onClose={() => setModalVisible(false)}
         onSave={saveTask}
