@@ -5,14 +5,32 @@ import { MIGRATIONS } from './migrations';
 
 const DEFAULT_DB_NAME = 'daypilot.db';
 const WEB_WORKER_NOT_READY_FRAGMENT = 'SQLite web worker has not finished loading';
+const OPFS_LOCK_ERROR_FRAGMENTS = [
+  'createSyncAccessHandle',
+  'Access Handles cannot be created',
+];
 
 let dbInstance: SQLiteDatabase | null = null;
 let initializedDb: SQLiteDatabase | null = null;
 let pendingInitPromise: Promise<SQLiteDatabase> | null = null;
+let usingInMemoryFallback = false;
 
 function isWebWorkerNotReadyError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return message.includes(WEB_WORKER_NOT_READY_FRAGMENT);
+}
+
+export function isOpfsLockError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return OPFS_LOCK_ERROR_FRAGMENTS.some((fragment) => message.includes(fragment));
+}
+
+function isTransientWebDbError(error: unknown): boolean {
+  return isWebWorkerNotReadyError(error) || isOpfsLockError(error);
+}
+
+export function isUsingInMemoryFallback(): boolean {
+  return usingInMemoryFallback;
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -30,6 +48,7 @@ export function setDatabaseInstance(db: SQLiteDatabase | null): void {
   dbInstance = db;
   initializedDb = null;
   pendingInitPromise = null;
+  usingInMemoryFallback = false;
 }
 
 export async function applyMigrations(db: SQLiteDatabase): Promise<number> {
@@ -66,10 +85,33 @@ async function openDatabaseWithWebSupport(dbName: string): Promise<SQLiteDatabas
   return dbInstance;
 }
 
+async function openInMemoryFallbackDatabase(): Promise<SQLiteDatabase> {
+  if (Platform.OS === 'web' && typeof openDatabaseAsync === 'function') {
+    try {
+      return await openDatabaseAsync(':memory:');
+    } catch {
+      return openDatabaseSync(':memory:');
+    }
+  }
+  return openDatabaseSync(':memory:');
+}
+
 export async function initializeDatabase(
   dbName: string = DEFAULT_DB_NAME,
-  options: { maxWorkerRetries?: number; retryDelayMs?: number } = {},
+  options: { maxWorkerRetries?: number; retryDelayMs?: number; forceMemoryFallback?: boolean } = {},
 ): Promise<SQLiteDatabase> {
+  if (options.forceMemoryFallback) {
+    dbInstance = null;
+    initializedDb = null;
+    pendingInitPromise = null;
+    const memDb = await openInMemoryFallbackDatabase();
+    await applyMigrations(memDb);
+    dbInstance = memDb;
+    initializedDb = memDb;
+    usingInMemoryFallback = true;
+    return memDb;
+  }
+
   if (dbInstance && initializedDb === dbInstance) {
     return dbInstance;
   }
@@ -90,10 +132,23 @@ export async function initializeDatabase(
           await applyMigrations(db);
           initializedDb = db;
         }
+        usingInMemoryFallback = false;
         return db;
       } catch (err) {
         lastError = err;
-        if (!isWebWorkerNotReadyError(err) || attempt === maxRetries) {
+        dbInstance = null;
+        initializedDb = null;
+
+        if (Platform.OS === 'web' && isOpfsLockError(err) && attempt === maxRetries) {
+          const memDb = await openInMemoryFallbackDatabase();
+          await applyMigrations(memDb);
+          dbInstance = memDb;
+          initializedDb = memDb;
+          usingInMemoryFallback = true;
+          return memDb;
+        }
+
+        if (!isTransientWebDbError(err) || attempt === maxRetries) {
           throw err;
         }
         await sleep(baseDelayMs * (attempt + 1));
@@ -111,6 +166,7 @@ export async function initializeDatabase(
 
 export async function closeDatabase(): Promise<void> {
   pendingInitPromise = null;
+  usingInMemoryFallback = false;
   if (dbInstance) {
     await dbInstance.closeAsync();
     dbInstance = null;

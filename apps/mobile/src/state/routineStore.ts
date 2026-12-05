@@ -1,4 +1,5 @@
 import NetInfo from '@react-native-community/netinfo';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import {
@@ -8,6 +9,7 @@ import {
   createTask,
   getUserPreferences,
   initializeDatabase,
+  isOpfsLockError,
   listRecurrenceRules,
   listScheduleBlocks,
   listTasks,
@@ -310,6 +312,35 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         blocks,
       });
     } catch (err) {
+      if (Platform.OS === 'web' && isOpfsLockError(err)) {
+        try {
+          const fallbackDb = await initializeDatabase(undefined, { forceMemoryFallback: true });
+          const [preferences, tasks, recurrenceRules, blocks] = await Promise.all([
+            getUserPreferences('default', fallbackDb),
+            listTasks(fallbackDb),
+            listRecurrenceRules(fallbackDb),
+            listScheduleBlocks(fallbackDb),
+          ]);
+          const resolvedDate =
+            targetDateIso ?? getLocalDateIso(Date.now(), preferences?.timezone ?? 'UTC');
+
+          set({
+            isLoading: false,
+            error: null,
+            hasCompletedOnboarding: preferences !== null,
+            targetDateIso: resolvedDate,
+            preferences,
+            themeMode: preferences?.themeMode ?? get().themeMode,
+            alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
+            tasks,
+            recurrenceRules,
+            blocks,
+          });
+          return;
+        } catch {
+          // Fall through to standard error state if fallback also fails.
+        }
+      }
       set({
         isLoading: false,
         error: err instanceof Error ? err.message : 'Failed to load routine data',

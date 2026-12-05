@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import {
   getAccessToken,
   getAuthenticatedUserId,
+  processWebAuthRedirectIfPresent,
   subscribeRealtimeSync,
 } from '@/data/sync';
 import { AuthScreen } from '@/features/auth/AuthScreen';
@@ -43,6 +44,16 @@ export default function RootLayout() {
 
   useEffect(() => {
     void loadRoutine();
+    void processWebAuthRedirectIfPresent().then(({ authenticated, email }) => {
+      if (authenticated) {
+        useRoutineStore.setState({
+          authMode: 'authenticated',
+          authEmail: email,
+          authInfoMessage: null,
+          error: null,
+        });
+      }
+    });
     void initializeNotificationPlatform();
     const unsubscribe = registerNotificationResponseListener(() => loadRoutine());
     return unsubscribe;
