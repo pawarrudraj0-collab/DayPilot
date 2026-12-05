@@ -20,6 +20,7 @@ import {
   type ScheduleBlockRecord,
   type TaskPriority,
   type TaskRecord,
+  type AlarmStyle,
   type UserPreferences,
 } from '@/data/db';
 import {
@@ -212,6 +213,7 @@ export interface RoutineState {
   syncCursor: string | null;
   syncConflicts: SyncConflictRecord[];
   themeMode: ThemeMode;
+  alarmStyle: AlarmStyle;
   authMode: 'pending' | 'authenticated' | 'offline';
   authEmail: string | null;
   authInfoMessage: string | null;
@@ -243,6 +245,7 @@ export interface RoutineState {
   clearSyncConflicts: () => void;
   toggleThemeMode: () => Promise<void>;
   setThemeMode: (mode: ThemeMode) => Promise<void>;
+  setAlarmStyle: (style: AlarmStyle) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   continueOffline: () => void;
@@ -271,6 +274,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   syncCursor: null,
   syncConflicts: [],
   themeMode: 'light',
+  alarmStyle: 'loud_voice',
   authMode: 'pending',
   authEmail: null,
   authInfoMessage: null,
@@ -299,6 +303,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         targetDateIso: resolvedDate,
         preferences,
         themeMode: preferences?.themeMode ?? get().themeMode,
+        alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
         tasks,
         recurrenceRules,
         blocks,
@@ -648,6 +653,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         isLoading: false,
         preferences,
         themeMode: preferences?.themeMode ?? get().themeMode,
+        alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
         tasks,
         recurrenceRules,
         blocks: updatedBlocks,
@@ -852,6 +858,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         syncConflicts: result.conflicts,
         preferences,
         themeMode: preferences?.themeMode ?? get().themeMode,
+        alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
         tasks,
         recurrenceRules,
         blocks,
@@ -891,6 +898,17 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   toggleThemeMode: async () => {
     const next: ThemeMode = get().themeMode === 'dark' ? 'light' : 'dark';
     await get().setThemeMode(next);
+  },
+
+  setAlarmStyle: async (style: AlarmStyle) => {
+    set({ alarmStyle: style });
+    try {
+      const db = await initializeDatabase();
+      const prefs = await upsertUserPreferences({ alarmStyle: style }, db);
+      set({ preferences: prefs, alarmStyle: prefs.alarmStyle });
+    } catch (err) {
+      captureError(err, { scope: 'setAlarmStyle' });
+    }
   },
 
   signIn: async (email: string, password: string) => {
@@ -943,13 +961,13 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   },
 
   checkDueReminders: (nowMs: number = Date.now()) => {
-    const { blocks, dismissedReminderIds, activeReminderBlock } = get();
+    const { blocks, dismissedReminderIds, activeReminderBlock, alarmStyle } = get();
     if (activeReminderBlock) {
       return;
     }
     const due = findDueLoudReminderBlock(blocks, new Set(dismissedReminderIds), nowMs);
     if (due) {
-      triggerLoudAlertEffects(due.title);
+      triggerLoudAlertEffects(due.title, { alarmStyle });
       set({ activeReminderBlock: due });
     }
   },
@@ -970,7 +988,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       updatedAt: now.toISOString(),
       deletedAt: null,
     };
-    triggerLoudAlertEffects('Study');
+    triggerLoudAlertEffects('Study', { alarmStyle: get().alarmStyle });
     set({ activeReminderBlock: sampleBlock });
   },
 

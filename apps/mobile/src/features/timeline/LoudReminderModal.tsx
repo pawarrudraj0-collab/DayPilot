@@ -8,7 +8,7 @@ export interface LoudReminderModalProps {
   block: ScheduleBlockRecord | null;
   themeMode?: ThemeMode;
   onComplete: (block: ScheduleBlockRecord) => void;
-  onSnooze15m: (block: ScheduleBlockRecord) => void;
+  onSnooze5m: (block: ScheduleBlockRecord) => void;
   onDismiss: () => void;
 }
 
@@ -16,7 +16,7 @@ export function LoudReminderModal({
   block,
   themeMode = 'light',
   onComplete,
-  onSnooze15m,
+  onSnooze5m,
   onDismiss,
 }: LoudReminderModalProps) {
   if (!block) {
@@ -56,9 +56,9 @@ export function LoudReminderModal({
             <Pressable
               testID="btn-loud-snooze"
               style={[styles.secondaryBtn, { backgroundColor: palette.pillBg }]}
-              onPress={() => onSnooze15m(block)}
+              onPress={() => onSnooze5m(block)}
             >
-              <Text style={[styles.secondaryText, { color: palette.pillText }]}>Snooze 15m</Text>
+              <Text style={[styles.secondaryText, { color: palette.pillText }]}>Snooze 5 min</Text>
             </Pressable>
 
             <Pressable

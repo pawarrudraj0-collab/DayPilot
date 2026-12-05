@@ -107,10 +107,10 @@ export default function RootLayout() {
             void completeTaskAndBlock(block.taskId, block.id);
           }
         }}
-        onSnooze15m={(block) => {
+        onSnooze5m={(block) => {
           dismissActiveReminder();
           if (block.id !== 'test-loud-reminder') {
-            requestSlipBlock(block.id, 15);
+            requestSlipBlock(block.id, 5);
           }
         }}
         onDismiss={dismissActiveReminder}

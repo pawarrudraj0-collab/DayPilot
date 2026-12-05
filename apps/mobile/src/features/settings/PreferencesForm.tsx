@@ -3,6 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 
+import type { AlarmStyle } from '@/data/db';
 import { createZodResolver } from '@/features/shared/zodValidation';
 import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 import type { SyncConflictRecord, SyncStatus } from '@/data/sync';
@@ -36,9 +37,11 @@ export interface PreferencesFormProps {
   apiTargetUrl?: string;
   apiConnectionStatus?: string | null;
   themeMode?: ThemeMode;
+  alarmStyle?: AlarmStyle;
   authMode?: 'pending' | 'authenticated' | 'offline';
   authEmail?: string | null;
   onToggleTheme?: () => void;
+  onChangeAlarmStyle?: (style: AlarmStyle) => void;
   onTestLoudReminder?: () => void;
   onSignOut?: () => void;
   onCheckApiHealth?: () => Promise<void>;
@@ -60,9 +63,11 @@ export function PreferencesForm({
   apiTargetUrl,
   apiConnectionStatus = null,
   themeMode = 'light',
+  alarmStyle = 'loud_voice',
   authMode = 'offline',
   authEmail = null,
   onToggleTheme,
+  onChangeAlarmStyle,
   onTestLoudReminder,
   onSignOut,
   onCheckApiHealth,
@@ -230,6 +235,40 @@ export function PreferencesForm({
           >
             <Text style={styles.permissionButtonText}>Test Loud Reminder &amp; Voice</Text>
           </Pressable>
+        ) : null}
+        {onChangeAlarmStyle ? (
+          <View style={styles.alarmStyleRow}>
+            {(
+              [
+                { id: 'loud_voice', label: 'Loud + Voice' },
+                { id: 'voice_only', label: 'Voice Only' },
+                { id: 'gentle_chime', label: 'Gentle Chime' },
+              ] as const
+            ).map((opt) => (
+              <Pressable
+                key={opt.id}
+                testID={`btn-alarm-style-${opt.id}`}
+                style={[
+                  styles.alarmChip,
+                  { borderColor: palette.border, backgroundColor: palette.surface },
+                  alarmStyle === opt.id && {
+                    backgroundColor: palette.accent,
+                    borderColor: palette.accent,
+                  },
+                ]}
+                onPress={() => onChangeAlarmStyle(opt.id)}
+              >
+                <Text
+                  style={[
+                    styles.alarmChipText,
+                    { color: alarmStyle === opt.id ? palette.accentText : palette.text },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         ) : null}
         {batteryGuidance.map((tip, index) => (
           <Text key={index} style={[styles.guidanceText, { color: palette.textMuted }]}>
@@ -432,5 +471,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#2563eb',
+  },
+  alarmStyleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  alarmChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  alarmChipText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

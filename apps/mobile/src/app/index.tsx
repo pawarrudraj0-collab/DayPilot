@@ -6,14 +6,17 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ScheduleBlockRecord } from '@/data/db';
 import { QuickCaptureSheet } from '@/features/assistant/QuickCaptureSheet';
+import { parseQuickCaptureLine } from '@/features/shared/quickCaptureParser';
 import { getThemePalette } from '@/features/shared/theme';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
+import { NowNextCard } from '@/features/timeline/NowNextCard';
 import { ReschedulePreviewModal } from '@/features/timeline/ReschedulePreviewModal';
 import { TodayTimeline } from '@/features/timeline/TodayTimeline';
 import {
@@ -52,11 +55,27 @@ export default function TodayScreen() {
 
   const [taskModalVisible, setTaskModalVisible] = useState(false);
   const [quickCaptureVisible, setQuickCaptureVisible] = useState(false);
+  const [quickText, setQuickText] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [editingTask, setEditingTask] = useState<Partial<SaveTaskInput> | null>(null);
 
   useEffect(() => {
     void loadRoutine();
   }, [loadRoutine]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleQuickAdd = async () => {
+    const parsed = parseQuickCaptureLine(quickText);
+    if (!parsed) {
+      return;
+    }
+    setQuickText('');
+    await saveTask(parsed);
+  };
 
   const handleEditBlock = (block: ScheduleBlockRecord) => {
     const linkedTask = block.taskId ? tasks.find((t) => t.id === block.taskId) : undefined;
@@ -121,6 +140,42 @@ export default function TodayScreen() {
             </Pressable>
           </View>
         </View>
+
+        <View
+          style={[
+            styles.quickCaptureBar,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}
+        >
+          <TextInput
+            testID="quick-capture-input"
+            style={[styles.quickCaptureInput, { color: palette.text }]}
+            value={quickText}
+            onChangeText={setQuickText}
+            placeholder='Type "Study 9 to 10 am" and press Add...'
+            placeholderTextColor={palette.textMuted}
+            onSubmitEditing={() => void handleQuickAdd()}
+            returnKeyType="done"
+          />
+          <Pressable
+            testID="btn-quick-capture-add"
+            style={[styles.quickCaptureBtn, { backgroundColor: palette.accent }]}
+            onPress={() => void handleQuickAdd()}
+          >
+            <Text style={[styles.primaryButtonText, { color: palette.accentText }]}>Add</Text>
+          </Pressable>
+        </View>
+
+        <NowNextCard
+          blocks={blocks}
+          nowMs={nowMs}
+          themeMode={themeMode}
+          onComplete={(block) => {
+            if (block.taskId) {
+              void completeTaskAndBlock(block.taskId, block.id);
+            }
+          }}
+        />
 
         {!isLoading && !hasCompletedOnboarding ? (
           <View style={styles.onboardingCard}>
@@ -275,5 +330,25 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginTop: 40,
+  },
+  quickCaptureBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  quickCaptureInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 6,
+  },
+  quickCaptureBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
   },
 });

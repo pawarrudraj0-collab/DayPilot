@@ -25,6 +25,7 @@ export default function SettingsScreen() {
     lastSyncedAt,
     syncConflicts,
     themeMode,
+    alarmStyle,
     authMode,
     authEmail,
     loadRoutine,
@@ -33,6 +34,7 @@ export default function SettingsScreen() {
     acknowledgeSyncConflict,
     clearSyncConflicts,
     toggleThemeMode,
+    setAlarmStyle,
     triggerTestLoudReminder,
     signOut,
   } = useRoutineStore();
@@ -81,9 +83,11 @@ export default function SettingsScreen() {
           apiTargetUrl={apiTargetUrl}
           apiConnectionStatus={apiConnectionStatus}
           themeMode={themeMode}
+          alarmStyle={alarmStyle}
           authMode={authMode}
           authEmail={authEmail}
           onToggleTheme={() => void toggleThemeMode()}
+          onChangeAlarmStyle={(style) => void setAlarmStyle(style)}
           onTestLoudReminder={triggerTestLoudReminder}
           onSignOut={() => void signOut()}
           onCheckApiHealth={async () => {

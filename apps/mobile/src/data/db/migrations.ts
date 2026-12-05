@@ -15,6 +15,7 @@ export const MIGRATIONS: Migration[] = [
         timezone TEXT NOT NULL DEFAULT 'UTC',
         notifications_enabled INTEGER NOT NULL DEFAULT 1 CHECK (notifications_enabled IN (0, 1)),
         theme_mode TEXT NOT NULL DEFAULT 'light' CHECK (theme_mode IN ('light', 'dark')),
+        alarm_style TEXT NOT NULL DEFAULT 'loud_voice' CHECK (alarm_style IN ('loud_voice', 'voice_only', 'gentle_chime')),
         version INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

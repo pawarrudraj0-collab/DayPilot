@@ -1,5 +1,57 @@
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import React from 'react';
+
+function mockCreateNodeSqliteAdapter(): SQLiteDatabase {
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+  const native = new DatabaseSync(':memory:');
+
+  const adapter = {
+    databasePath: ':memory:',
+    options: {},
+    nativeDatabase: {},
+    execAsync: async (source: string) => {
+      native.exec(source);
+    },
+    runAsync: async (source: string, params: unknown[] = []) => {
+      const stmt = native.prepare(source);
+      const result = stmt.run(...(params as (string | number | bigint | null | Uint8Array)[]));
+      return {
+        changes: Number(result.changes),
+        lastInsertRowId: Number(result.lastInsertRowid),
+      };
+    },
+    getFirstAsync: async <T>(source: string, params: unknown[] = []): Promise<T | null> => {
+      const stmt = native.prepare(source);
+      const row = stmt.get(...(params as (string | number | bigint | null | Uint8Array)[]));
+      return (row as T | undefined) ?? null;
+    },
+    getAllAsync: async <T>(source: string, params: unknown[] = []): Promise<T[]> => {
+      const stmt = native.prepare(source);
+      return stmt.all(...(params as (string | number | bigint | null | Uint8Array)[])) as T[];
+    },
+    withTransactionAsync: async (task: () => Promise<void>) => {
+      native.exec('BEGIN');
+      try {
+        await task();
+        native.exec('COMMIT');
+      } catch (error) {
+        native.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    closeAsync: async () => {
+      native.close();
+    },
+  };
+
+  return adapter as unknown as SQLiteDatabase;
+}
+
+jest.mock('expo-sqlite', () => ({
+  openDatabaseSync: () => mockCreateNodeSqliteAdapter(),
+  openDatabaseAsync: async () => mockCreateNodeSqliteAdapter(),
+}));
 
 jest.mock('expo-speech', () => ({
   speak: jest.fn(),
@@ -21,8 +73,10 @@ jest.mock('react-native/Libraries/Modal/Modal', () => {
 import * as Speech from 'expo-speech';
 import { Vibration } from 'react-native';
 
+import { closeDatabase, getUserPreferences, initializeDatabase } from '@/data/db';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { IntroSplash } from '@/features/auth/IntroSplash';
+import { parseQuickCaptureLine } from '@/features/shared/quickCaptureParser';
 import {
   amPmTo24Hour,
   computeDurationMinutes,
@@ -31,7 +85,12 @@ import {
   localAmPmToHhMm24,
 } from '@/features/shared/timeFormat';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
-import { findDueLoudReminderBlock } from '@/platform/notifications';
+import { NowNextCard } from '@/features/timeline/NowNextCard';
+import {
+  findDueLoudReminderBlock,
+  stopLoudAlertEffects,
+  triggerLoudAlertEffects,
+} from '@/platform/notifications';
 import { useRoutineStore } from '@/state/routineStore';
 
 describe('Phase 11 UX, AM/PM clock, auth, and loud reminder flows', () => {
@@ -167,5 +226,93 @@ describe('Phase 11 UX, AM/PM clock, auth, and loud reminder flows', () => {
     // On-demand Test Loud Reminder works anytime
     useRoutineStore.getState().triggerTestLoudReminder();
     expect(useRoutineStore.getState().activeReminderBlock?.id).toBe('test-loud-reminder');
+    stopLoudAlertEffects();
+  });
+
+  it('repeats loud reminder on interval and stops cleanly on dismiss/snooze', () => {
+    jest.useFakeTimers();
+    jest.spyOn(Vibration, 'vibrate').mockImplementation(() => {});
+    jest.spyOn(Vibration, 'cancel').mockImplementation(() => {});
+
+    triggerLoudAlertEffects('Study', {
+      alarmStyle: 'loud_voice',
+      repeatIntervalMs: 6000,
+      maxRepeats: 3,
+    });
+    expect(Speech.speak).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(6000);
+    expect(Speech.speak).toHaveBeenCalledTimes(2);
+
+    stopLoudAlertEffects();
+    jest.advanceTimersByTime(18000);
+    expect(Speech.speak).toHaveBeenCalledTimes(2);
+    expect(Speech.stop).toHaveBeenCalled();
+
+    jest.useRealTimers();
+  });
+
+  it('persists alarm_style in SQLite user_preferences', async () => {
+    await closeDatabase();
+    const db = await initializeDatabase('daypilot-alarm-style.db');
+    await useRoutineStore.getState().setAlarmStyle('voice_only');
+    expect(useRoutineStore.getState().alarmStyle).toBe('voice_only');
+
+    const persisted = await getUserPreferences('default', db);
+    expect(persisted?.alarmStyle).toBe('voice_only');
+    await closeDatabase();
+  });
+
+  it('parses offline natural quick-capture lines and renders Now / Next Up card', async () => {
+    expect(parseQuickCaptureLine('Study 9 to 10 am')).toEqual({
+      title: 'Study',
+      estimatedMinutes: 60,
+      priorityLevel: 2,
+      isFixed: true,
+      fixedStartTime: '09:00',
+      loudReminder: true,
+    });
+
+    expect(parseQuickCaptureLine('Gym at 6:30 pm')).toEqual({
+      title: 'Gym',
+      estimatedMinutes: 60,
+      priorityLevel: 2,
+      isFixed: true,
+      fixedStartTime: '18:30',
+      loudReminder: true,
+    });
+
+    expect(parseQuickCaptureLine('Read chapter 3')).toEqual({
+      title: 'Read chapter 3',
+      estimatedMinutes: 30,
+      priorityLevel: 2,
+      isFixed: false,
+      loudReminder: true,
+    });
+
+    const nowMs = Date.parse('2026-12-05T10:00:00.000Z');
+    const upcomingBlock = {
+      id: 'b-next',
+      taskId: 't-next',
+      title: 'Algorithm Review',
+      startAt: new Date(nowMs + 12 * 60_000).toISOString(),
+      endAt: new Date(nowMs + 72 * 60_000).toISOString(),
+      status: 'planned' as const,
+      isLocked: true,
+      version: 1,
+      createdAt: new Date(nowMs).toISOString(),
+      updatedAt: new Date(nowMs).toISOString(),
+      deletedAt: null,
+    };
+
+    const { getByTestId, getByText } = await render(
+      React.createElement(NowNextCard, {
+        blocks: [upcomingBlock],
+        nowMs,
+        onComplete: jest.fn(),
+      }),
+    );
+    expect(getByText('NEXT UP')).toBeTruthy();
+    expect(getByTestId('now-next-countdown').props.children).toBe('Starts in 12 min');
   });
 });

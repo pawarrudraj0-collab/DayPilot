@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { getDatabase } from './database';
 import { enqueueSyncOperation } from './outbox';
-import type { UpsertUserPreferencesInput, UserPreferences } from './types';
+import type { AlarmStyle, UpsertUserPreferencesInput, UserPreferences } from './types';
 import { nowUtcIso } from './utils';
 
 const DEFAULT_PREFERENCES_ID = 'default';
@@ -15,9 +15,17 @@ interface UserPreferencesRow {
   timezone: string;
   notifications_enabled: number;
   theme_mode: 'light' | 'dark';
+  alarm_style: AlarmStyle;
   version: number;
   created_at: string;
   updated_at: string;
+}
+
+function mapAlarmStyle(raw: string | undefined): AlarmStyle {
+  if (raw === 'voice_only' || raw === 'gentle_chime') {
+    return raw;
+  }
+  return 'loud_voice';
 }
 
 function mapPreferencesRow(row: UserPreferencesRow): UserPreferences {
@@ -29,6 +37,7 @@ function mapPreferencesRow(row: UserPreferencesRow): UserPreferences {
     timezone: row.timezone,
     notificationsEnabled: row.notifications_enabled === 1,
     themeMode: row.theme_mode === 'dark' ? 'dark' : 'light',
+    alarmStyle: mapAlarmStyle(row.alarm_style),
     version: row.version,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -66,6 +75,7 @@ export async function upsertUserPreferences(
         timezone: input.timezone ?? 'UTC',
         notificationsEnabled: input.notificationsEnabled ?? true,
         themeMode: input.themeMode ?? 'light',
+        alarmStyle: input.alarmStyle ?? 'loud_voice',
         version: 1,
         createdAt: now,
         updatedAt: now,
@@ -74,8 +84,8 @@ export async function upsertUserPreferences(
       await db.runAsync(
         `INSERT INTO user_preferences (
           id, work_start_minute, work_end_minute, default_buffer_minutes,
-          timezone, notifications_enabled, theme_mode, version, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          timezone, notifications_enabled, theme_mode, alarm_style, version, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           record.id,
           record.workStartMinute,
@@ -84,6 +94,7 @@ export async function upsertUserPreferences(
           record.timezone,
           record.notificationsEnabled ? 1 : 0,
           record.themeMode,
+          record.alarmStyle,
           record.version,
           record.createdAt,
           record.updatedAt,
@@ -110,6 +121,7 @@ export async function upsertUserPreferences(
         timezone: input.timezone ?? existing.timezone,
         notificationsEnabled: input.notificationsEnabled ?? existing.notificationsEnabled,
         themeMode: input.themeMode ?? existing.themeMode,
+        alarmStyle: input.alarmStyle ?? existing.alarmStyle,
         version: existing.version + 1,
         createdAt: existing.createdAt,
         updatedAt: now,
@@ -118,7 +130,8 @@ export async function upsertUserPreferences(
       await db.runAsync(
         `UPDATE user_preferences
          SET work_start_minute = ?, work_end_minute = ?, default_buffer_minutes = ?,
-             timezone = ?, notifications_enabled = ?, theme_mode = ?, version = ?, updated_at = ?
+             timezone = ?, notifications_enabled = ?, theme_mode = ?, alarm_style = ?,
+             version = ?, updated_at = ?
          WHERE id = ?`,
         [
           record.workStartMinute,
@@ -127,6 +140,7 @@ export async function upsertUserPreferences(
           record.timezone,
           record.notificationsEnabled ? 1 : 0,
           record.themeMode,
+          record.alarmStyle,
           record.version,
           record.updatedAt,
           record.id,

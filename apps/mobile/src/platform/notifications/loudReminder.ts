@@ -1,9 +1,13 @@
 import * as Speech from 'expo-speech';
 import { Platform, Vibration } from 'react-native';
 
-import type { ScheduleBlockRecord } from '@/data/db';
+import type { AlarmStyle, ScheduleBlockRecord } from '@/data/db';
 
 const REMINDER_GRACE_WINDOW_MS = 30 * 60_000;
+const DEFAULT_REPEAT_INTERVAL_MS = 6_000;
+const DEFAULT_MAX_REPEATS = 5;
+
+let activeRepeatTimer: ReturnType<typeof setInterval> | null = null;
 
 export function findDueLoudReminderBlock(
   blocks: ScheduleBlockRecord[],
@@ -39,14 +43,18 @@ export function findDueLoudReminderBlock(
   return null;
 }
 
-function playWebBeep(): void {
+function playWebBeep(gainPeak: number): void {
   try {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || gainPeak <= 0) {
       return;
     }
     const AudioCtx =
-      (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext })
-        .AudioContext ??
+      (
+        window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        }
+      ).AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) {
       return;
@@ -54,37 +62,28 @@ function playWebBeep(): void {
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(880, ctx.currentTime);
-    gain.gain.setValueAtTime(0.2, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    gain.gain.setValueAtTime(Math.min(0.95, gainPeak), ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.75);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.6);
+    osc.stop(ctx.currentTime + 0.75);
   } catch {
     // Ignore Web Audio restrictions if autoplay blocked
   }
 }
 
-export function triggerLoudAlertEffects(title: string): void {
+function speakReminderTitle(title: string): void {
   const spokenText = `${title} time. ${title} time.`;
-
-  try {
-    if (typeof Vibration?.vibrate === 'function') {
-      Vibration.vibrate([0, 450, 200, 450, 200, 450]);
-    }
-  } catch {
-    // Ignore vibration errors on unsupported platforms
-  }
-
-  playWebBeep();
 
   try {
     if (typeof Speech?.speak === 'function') {
       Speech.speak(spokenText, {
         rate: 0.95,
         pitch: 1.0,
+        volume: 1.0,
       });
       return;
     }
@@ -95,6 +94,8 @@ export function triggerLoudAlertEffects(title: string): void {
   try {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utterance = new SpeechSynthesisUtterance(spokenText);
+      utterance.volume = 1.0;
+      utterance.rate = 0.95;
       window.speechSynthesis.speak(utterance);
     }
   } catch {
@@ -102,7 +103,69 @@ export function triggerLoudAlertEffects(title: string): void {
   }
 }
 
+function fireSingleAlertCycle(title: string, alarmStyle: AlarmStyle): void {
+  try {
+    if (typeof Vibration?.vibrate === 'function') {
+      Vibration.vibrate(
+        alarmStyle === 'gentle_chime' ? [0, 250] : [0, 450, 200, 450, 200, 450],
+      );
+    }
+  } catch {
+    // Ignore vibration errors on unsupported platforms
+  }
+
+  if (alarmStyle === 'loud_voice') {
+    playWebBeep(0.95);
+    speakReminderTitle(title);
+  } else if (alarmStyle === 'voice_only') {
+    speakReminderTitle(title);
+  } else if (alarmStyle === 'gentle_chime') {
+    playWebBeep(0.35);
+  }
+}
+
+export interface TriggerLoudAlertOptions {
+  alarmStyle?: AlarmStyle;
+  repeatIntervalMs?: number;
+  maxRepeats?: number;
+}
+
+export function triggerLoudAlertEffects(
+  title: string,
+  options: TriggerLoudAlertOptions = {},
+): void {
+  stopLoudAlertEffects();
+
+  const alarmStyle = options.alarmStyle ?? 'loud_voice';
+  const repeatIntervalMs = options.repeatIntervalMs ?? DEFAULT_REPEAT_INTERVAL_MS;
+  const maxRepeats = Math.max(1, options.maxRepeats ?? DEFAULT_MAX_REPEATS);
+
+  let cycleCount = 1;
+  fireSingleAlertCycle(title, alarmStyle);
+
+  if (maxRepeats <= 1) {
+    return;
+  }
+
+  activeRepeatTimer = setInterval(() => {
+    if (cycleCount >= maxRepeats) {
+      if (activeRepeatTimer) {
+        clearInterval(activeRepeatTimer);
+        activeRepeatTimer = null;
+      }
+      return;
+    }
+    cycleCount += 1;
+    fireSingleAlertCycle(title, alarmStyle);
+  }, repeatIntervalMs);
+}
+
 export function stopLoudAlertEffects(): void {
+  if (activeRepeatTimer) {
+    clearInterval(activeRepeatTimer);
+    activeRepeatTimer = null;
+  }
+
   try {
     if (typeof Vibration?.cancel === 'function') {
       Vibration.cancel();
@@ -114,6 +177,14 @@ export function stopLoudAlertEffects(): void {
   try {
     if (typeof Speech?.stop === 'function') {
       void Speech.stop();
+    }
+  } catch {
+    // Ignore
+  }
+
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
   } catch {
     // Ignore

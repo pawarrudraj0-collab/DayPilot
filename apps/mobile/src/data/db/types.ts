@@ -11,6 +11,8 @@ export type SyncEntityType =
 export type SyncOperation = 'create' | 'update' | 'delete';
 export type SyncQueueStatus = 'pending' | 'in_flight' | 'acked' | 'failed';
 
+export type AlarmStyle = 'loud_voice' | 'voice_only' | 'gentle_chime';
+
 export interface UserPreferences {
   id: string;
   workStartMinute: number;
@@ -19,6 +21,7 @@ export interface UserPreferences {
   timezone: string;
   notificationsEnabled: boolean;
   themeMode: 'light' | 'dark';
+  alarmStyle: AlarmStyle;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -32,6 +35,7 @@ export interface UpsertUserPreferencesInput {
   timezone?: string;
   notificationsEnabled?: boolean;
   themeMode?: 'light' | 'dark';
+  alarmStyle?: AlarmStyle;
 }
 
 export interface RecurrenceRuleRecord {
