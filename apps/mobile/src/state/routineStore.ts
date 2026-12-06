@@ -23,7 +23,9 @@ import {
   type TaskPriority,
   type TaskRecord,
   type AlarmStyle,
+  type ReminderMode,
   type UserPreferences,
+  type VibrationIntensity,
 } from '@/data/db';
 import {
   buildRescheduleProposal,
@@ -41,6 +43,7 @@ import {
 } from '@/domain/scheduler';
 import {
   findDueLoudReminderBlock,
+  findDuePreReminderBlock,
   reconcileNotifications,
   stopLoudAlertEffects,
   triggerLoudAlertEffects,
@@ -223,11 +226,16 @@ export interface RoutineState {
   syncConflicts: SyncConflictRecord[];
   themeMode: ThemeMode;
   alarmStyle: AlarmStyle;
+  reminderMode: ReminderMode;
+  vibrationIntensity: VibrationIntensity;
+  preReminder5m: boolean;
   authMode: 'pending' | 'authenticated' | 'offline';
   authEmail: string | null;
   authInfoMessage: string | null;
   activeReminderBlock: ScheduleBlockRecord | null;
+  activeReminderIsPre5m: boolean;
   dismissedReminderIds: string[];
+  dismissedPreReminderIds: string[];
 
   loadRoutine: (targetDateIso?: string) => Promise<void>;
   saveOnboarding: (input: SaveOnboardingInput) => Promise<void>;
@@ -255,6 +263,9 @@ export interface RoutineState {
   toggleThemeMode: () => Promise<void>;
   setThemeMode: (mode: ThemeMode) => Promise<void>;
   setAlarmStyle: (style: AlarmStyle) => Promise<void>;
+  setReminderMode: (mode: ReminderMode) => Promise<void>;
+  setVibrationIntensity: (intensity: VibrationIntensity) => Promise<void>;
+  setPreReminder5m: (enabled: boolean) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   continueOffline: () => void;
@@ -295,11 +306,16 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   syncConflicts: [],
   themeMode: 'light',
   alarmStyle: 'loud_voice',
+  reminderMode: 'loud_voice',
+  vibrationIntensity: 'medium',
+  preReminder5m: true,
   authMode: 'pending',
   authEmail: null,
   authInfoMessage: null,
   activeReminderBlock: null,
+  activeReminderIsPre5m: false,
   dismissedReminderIds: [],
+  dismissedPreReminderIds: [],
   bedtimeCheckInVisible: false,
   bedtimePromptedDateIso: null,
   speakTomorrowVisible: false,
@@ -328,6 +344,9 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         preferences,
         themeMode: preferences?.themeMode ?? get().themeMode,
         alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
+        reminderMode: preferences?.reminderMode ?? get().reminderMode,
+        vibrationIntensity: preferences?.vibrationIntensity ?? get().vibrationIntensity,
+        preReminder5m: preferences?.preReminder5m ?? get().preReminder5m,
         tasks,
         recurrenceRules,
         blocks,
@@ -712,6 +731,9 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         preferences,
         themeMode: preferences?.themeMode ?? get().themeMode,
         alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
+        reminderMode: preferences?.reminderMode ?? get().reminderMode,
+        vibrationIntensity: preferences?.vibrationIntensity ?? get().vibrationIntensity,
+        preReminder5m: preferences?.preReminder5m ?? get().preReminder5m,
         tasks,
         recurrenceRules,
         blocks: updatedBlocks,
@@ -856,12 +878,14 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
 
   reconcileAllNotifications: async () => {
     try {
-      const { preferences, quietStart, quietEnd } = get();
+      const { preferences, quietStart, quietEnd, preReminder5m, reminderMode } = get();
       await reconcileNotifications({
         notificationsEnabled: preferences?.notificationsEnabled ?? true,
         quietStart,
         quietEnd,
         timezone: preferences?.timezone ?? 'UTC',
+        preReminder5m,
+        reminderMode,
       });
     } catch {
       // Notification reconciliation is best-effort and must not block local state updates
@@ -920,6 +944,9 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         preferences,
         themeMode: preferences?.themeMode ?? get().themeMode,
         alarmStyle: preferences?.alarmStyle ?? get().alarmStyle,
+        reminderMode: preferences?.reminderMode ?? get().reminderMode,
+        vibrationIntensity: preferences?.vibrationIntensity ?? get().vibrationIntensity,
+        preReminder5m: preferences?.preReminder5m ?? get().preReminder5m,
         tasks,
         recurrenceRules,
         blocks,
@@ -969,6 +996,41 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       set({ preferences: prefs, alarmStyle: prefs.alarmStyle });
     } catch (err) {
       captureError(err, { scope: 'setAlarmStyle' });
+    }
+  },
+
+  setReminderMode: async (mode: ReminderMode) => {
+    set({ reminderMode: mode });
+    try {
+      const db = await initializeDatabase();
+      const prefs = await upsertUserPreferences({ reminderMode: mode }, db);
+      set({ preferences: prefs, reminderMode: prefs.reminderMode });
+      await get().reconcileAllNotifications();
+    } catch (err) {
+      captureError(err, { scope: 'setReminderMode' });
+    }
+  },
+
+  setVibrationIntensity: async (intensity: VibrationIntensity) => {
+    set({ vibrationIntensity: intensity });
+    try {
+      const db = await initializeDatabase();
+      const prefs = await upsertUserPreferences({ vibrationIntensity: intensity }, db);
+      set({ preferences: prefs, vibrationIntensity: prefs.vibrationIntensity });
+    } catch (err) {
+      captureError(err, { scope: 'setVibrationIntensity' });
+    }
+  },
+
+  setPreReminder5m: async (enabled: boolean) => {
+    set({ preReminder5m: enabled });
+    try {
+      const db = await initializeDatabase();
+      const prefs = await upsertUserPreferences({ preReminder5m: enabled }, db);
+      set({ preferences: prefs, preReminder5m: prefs.preReminder5m });
+      await get().reconcileAllNotifications();
+    } catch (err) {
+      captureError(err, { scope: 'setPreReminder5m' });
     }
   },
 
@@ -1022,14 +1084,43 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   },
 
   checkDueReminders: (nowMs: number = Date.now()) => {
-    const { blocks, dismissedReminderIds, activeReminderBlock, alarmStyle } = get();
+    const {
+      blocks,
+      dismissedReminderIds,
+      dismissedPreReminderIds,
+      activeReminderBlock,
+      alarmStyle,
+      reminderMode,
+      vibrationIntensity,
+      preReminder5m,
+    } = get();
     if (activeReminderBlock) {
       return;
     }
     const due = findDueLoudReminderBlock(blocks, new Set(dismissedReminderIds), nowMs);
     if (due) {
-      triggerLoudAlertEffects(due.title, { alarmStyle });
-      set({ activeReminderBlock: due });
+      triggerLoudAlertEffects(due.title, {
+        alarmStyle,
+        reminderMode,
+        vibrationIntensity,
+        isPreReminder: false,
+      });
+      set({ activeReminderBlock: due, activeReminderIsPre5m: false });
+      return;
+    }
+
+    if (preReminder5m) {
+      const preDue = findDuePreReminderBlock(blocks, new Set(dismissedPreReminderIds), nowMs);
+      if (preDue) {
+        triggerLoudAlertEffects(preDue.title, {
+          alarmStyle,
+          reminderMode,
+          vibrationIntensity,
+          isPreReminder: true,
+          maxRepeats: 2,
+        });
+        set({ activeReminderBlock: preDue, activeReminderIsPre5m: true });
+      }
     }
   },
 
@@ -1049,18 +1140,39 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       updatedAt: now.toISOString(),
       deletedAt: null,
     };
-    triggerLoudAlertEffects('Study', { alarmStyle: get().alarmStyle });
-    set({ activeReminderBlock: sampleBlock });
+    triggerLoudAlertEffects('Study', {
+      alarmStyle: get().alarmStyle,
+      reminderMode: get().reminderMode,
+      vibrationIntensity: get().vibrationIntensity,
+    });
+    set({ activeReminderBlock: sampleBlock, activeReminderIsPre5m: false });
   },
 
   dismissActiveReminder: () => {
     stopLoudAlertEffects();
-    const { activeReminderBlock, dismissedReminderIds } = get();
+    const {
+      activeReminderBlock,
+      activeReminderIsPre5m,
+      dismissedReminderIds,
+      dismissedPreReminderIds,
+    } = get();
     if (!activeReminderBlock) {
+      return;
+    }
+    if (activeReminderIsPre5m) {
+      set({
+        activeReminderBlock: null,
+        activeReminderIsPre5m: false,
+        dismissedPreReminderIds:
+          activeReminderBlock.id === 'test-loud-reminder'
+            ? dismissedPreReminderIds
+            : [...dismissedPreReminderIds, activeReminderBlock.id],
+      });
       return;
     }
     set({
       activeReminderBlock: null,
+      activeReminderIsPre5m: false,
       dismissedReminderIds:
         activeReminderBlock.id === 'test-loud-reminder'
           ? dismissedReminderIds

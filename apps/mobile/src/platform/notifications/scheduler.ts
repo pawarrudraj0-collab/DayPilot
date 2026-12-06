@@ -7,6 +7,7 @@ import {
   listActiveNotificationSchedules,
   listScheduleBlocks,
   updateNotificationSchedule,
+  type ReminderMode,
   type ScheduleBlockRecord,
 } from '@/data/db';
 
@@ -79,7 +80,10 @@ export interface SelectCandidatesOptions {
   quietStart?: string | null;
   quietEnd?: string | null;
   timezone?: string;
+  preReminder5m?: boolean;
 }
+
+const PRE_REMINDER_LEAD_MS = 5 * 60_000;
 
 export function selectUpcoming48hCandidates(
   blocks: ScheduleBlockRecord[],
@@ -88,6 +92,7 @@ export function selectUpcoming48hCandidates(
   const nowMs = options.nowIso ? Date.parse(options.nowIso) : Date.now();
   const horizonMs = nowMs + HOURS_48_MS;
   const timezone = options.timezone ?? 'UTC';
+  const includePreReminder = options.preReminder5m ?? false;
 
   const candidates: NotificationCandidate[] = [];
   let skippedQuietHoursCount = 0;
@@ -111,12 +116,30 @@ export function selectUpcoming48hCandidates(
       continue;
     }
 
+    if (includePreReminder) {
+      const preMs = triggerMs - PRE_REMINDER_LEAD_MS;
+      if (preMs > nowMs && preMs <= horizonMs) {
+        const preIso = new Date(preMs).toISOString();
+        if (!isWithinQuietHours(preIso, options.quietStart, options.quietEnd, timezone)) {
+          candidates.push({
+            scheduleBlockId: block.id,
+            taskId: block.taskId,
+            title: block.title,
+            triggerAt: preIso,
+            channelId: NOTIFICATION_CHANNEL_ID,
+            isPreReminder: true,
+          });
+        }
+      }
+    }
+
     candidates.push({
       scheduleBlockId: block.id,
       taskId: block.taskId,
       title: block.title,
       triggerAt: block.startAt,
       channelId: NOTIFICATION_CHANNEL_ID,
+      isPreReminder: false,
     });
   }
 
@@ -130,6 +153,8 @@ export interface ReconcileNotificationsOptions {
   quietStart?: string | null;
   quietEnd?: string | null;
   timezone?: string;
+  preReminder5m?: boolean;
+  reminderMode?: ReminderMode;
 }
 
 export async function reconcileNotifications(
@@ -169,19 +194,19 @@ export async function reconcileNotifications(
     quietStart: options.quietStart,
     quietEnd: options.quietEnd,
     timezone: options.timezone,
+    preReminder5m: options.preReminder5m,
   });
 
-  const candidateByBlockId = new Map(candidates.map((c) => [c.scheduleBlockId, c]));
-  const matchedBlockIds = new Set<string>();
+  const candidateByKey = new Map(
+    candidates.map((c) => [`${c.scheduleBlockId}@${c.triggerAt}`, c]),
+  );
+  const matchedKeys = new Set<string>();
 
   for (const existing of activeSchedules) {
-    const matchingCandidate = candidateByBlockId.get(existing.scheduleBlockId);
-    if (
-      matchingCandidate &&
-      matchingCandidate.triggerAt === existing.triggerAt &&
-      !matchedBlockIds.has(existing.scheduleBlockId)
-    ) {
-      matchedBlockIds.add(existing.scheduleBlockId);
+    const key = `${existing.scheduleBlockId}@${existing.triggerAt}`;
+    const matchingCandidate = candidateByKey.get(key);
+    if (matchingCandidate && !matchedKeys.has(key)) {
+      matchedKeys.add(key);
       unchangedCount += 1;
       continue;
     }
@@ -198,18 +223,24 @@ export async function reconcileNotifications(
   }
 
   for (const candidate of candidates) {
-    if (matchedBlockIds.has(candidate.scheduleBlockId)) {
+    const key = `${candidate.scheduleBlockId}@${candidate.triggerAt}`;
+    if (matchedKeys.has(key)) {
       continue;
     }
 
     let platformNotificationId: string | null = null;
     try {
       if (typeof Notifications.scheduleNotificationAsync === 'function') {
+        const isVibrationOnly = options.reminderMode === 'vibration_only';
         platformNotificationId = await Notifications.scheduleNotificationAsync({
           content: {
-            title: `Upcoming: ${candidate.title}`,
-            body: 'Scheduled block is starting now.',
-            sound: 'default',
+            title: candidate.isPreReminder
+              ? `Starting in 5 min: ${candidate.title}`
+              : `Upcoming: ${candidate.title}`,
+            body: candidate.isPreReminder
+              ? 'Get ready — scheduled block starts in 5 minutes.'
+              : 'Scheduled block is starting now.',
+            sound: isVibrationOnly ? undefined : 'default',
             priority: Notifications.AndroidNotificationPriority?.MAX ?? 'max',
             vibrate: [0, 500, 250, 500],
             categoryIdentifier: NOTIFICATION_CATEGORY_ID,
@@ -217,6 +248,7 @@ export async function reconcileNotifications(
               scheduleBlockId: candidate.scheduleBlockId,
               taskId: candidate.taskId,
               title: candidate.title,
+              isPreReminder: Boolean(candidate.isPreReminder),
             },
           },
           trigger: {

@@ -2,7 +2,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { getDatabase } from './database';
 import { enqueueSyncOperation } from './outbox';
-import type { AlarmStyle, UpsertUserPreferencesInput, UserPreferences } from './types';
+import type {
+  AlarmStyle,
+  ReminderMode,
+  UpsertUserPreferencesInput,
+  UserPreferences,
+  VibrationIntensity,
+} from './types';
 import { nowUtcIso } from './utils';
 
 const DEFAULT_PREFERENCES_ID = 'default';
@@ -16,6 +22,9 @@ interface UserPreferencesRow {
   notifications_enabled: number;
   theme_mode: 'light' | 'dark';
   alarm_style: AlarmStyle;
+  reminder_mode?: ReminderMode;
+  vibration_intensity?: VibrationIntensity;
+  pre_reminder_5m?: number;
   version: number;
   created_at: string;
   updated_at: string;
@@ -28,6 +37,17 @@ function mapAlarmStyle(raw: string | undefined): AlarmStyle {
   return 'loud_voice';
 }
 
+function mapReminderMode(raw: string | undefined): ReminderMode {
+  return raw === 'vibration_only' ? 'vibration_only' : 'loud_voice';
+}
+
+function mapVibrationIntensity(raw: string | undefined): VibrationIntensity {
+  if (raw === 'low' || raw === 'high') {
+    return raw;
+  }
+  return 'medium';
+}
+
 function mapPreferencesRow(row: UserPreferencesRow): UserPreferences {
   return {
     id: row.id,
@@ -38,6 +58,9 @@ function mapPreferencesRow(row: UserPreferencesRow): UserPreferences {
     notificationsEnabled: row.notifications_enabled === 1,
     themeMode: row.theme_mode === 'dark' ? 'dark' : 'light',
     alarmStyle: mapAlarmStyle(row.alarm_style),
+    reminderMode: mapReminderMode(row.reminder_mode),
+    vibrationIntensity: mapVibrationIntensity(row.vibration_intensity),
+    preReminder5m: row.pre_reminder_5m === undefined ? true : row.pre_reminder_5m === 1,
     version: row.version,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -76,6 +99,9 @@ export async function upsertUserPreferences(
         notificationsEnabled: input.notificationsEnabled ?? true,
         themeMode: input.themeMode ?? 'light',
         alarmStyle: input.alarmStyle ?? 'loud_voice',
+        reminderMode: input.reminderMode ?? 'loud_voice',
+        vibrationIntensity: input.vibrationIntensity ?? 'medium',
+        preReminder5m: input.preReminder5m ?? true,
         version: 1,
         createdAt: now,
         updatedAt: now,
@@ -84,8 +110,10 @@ export async function upsertUserPreferences(
       await db.runAsync(
         `INSERT INTO user_preferences (
           id, work_start_minute, work_end_minute, default_buffer_minutes,
-          timezone, notifications_enabled, theme_mode, alarm_style, version, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          timezone, notifications_enabled, theme_mode, alarm_style,
+          reminder_mode, vibration_intensity, pre_reminder_5m,
+          version, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           record.id,
           record.workStartMinute,
@@ -95,6 +123,9 @@ export async function upsertUserPreferences(
           record.notificationsEnabled ? 1 : 0,
           record.themeMode,
           record.alarmStyle,
+          record.reminderMode,
+          record.vibrationIntensity,
+          record.preReminder5m ? 1 : 0,
           record.version,
           record.createdAt,
           record.updatedAt,
@@ -122,6 +153,9 @@ export async function upsertUserPreferences(
         notificationsEnabled: input.notificationsEnabled ?? existing.notificationsEnabled,
         themeMode: input.themeMode ?? existing.themeMode,
         alarmStyle: input.alarmStyle ?? existing.alarmStyle,
+        reminderMode: input.reminderMode ?? existing.reminderMode,
+        vibrationIntensity: input.vibrationIntensity ?? existing.vibrationIntensity,
+        preReminder5m: input.preReminder5m ?? existing.preReminder5m,
         version: existing.version + 1,
         createdAt: existing.createdAt,
         updatedAt: now,
@@ -131,6 +165,7 @@ export async function upsertUserPreferences(
         `UPDATE user_preferences
          SET work_start_minute = ?, work_end_minute = ?, default_buffer_minutes = ?,
              timezone = ?, notifications_enabled = ?, theme_mode = ?, alarm_style = ?,
+             reminder_mode = ?, vibration_intensity = ?, pre_reminder_5m = ?,
              version = ?, updated_at = ?
          WHERE id = ?`,
         [
@@ -141,6 +176,9 @@ export async function upsertUserPreferences(
           record.notificationsEnabled ? 1 : 0,
           record.themeMode,
           record.alarmStyle,
+          record.reminderMode,
+          record.vibrationIntensity,
+          record.preReminder5m ? 1 : 0,
           record.version,
           record.updatedAt,
           record.id,

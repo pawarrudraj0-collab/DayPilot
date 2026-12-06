@@ -102,4 +102,12 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_sync_queue_status_created ON sync_queue(status, created_at);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      ALTER TABLE user_preferences ADD COLUMN reminder_mode TEXT NOT NULL DEFAULT 'loud_voice' CHECK (reminder_mode IN ('loud_voice', 'vibration_only'));
+      ALTER TABLE user_preferences ADD COLUMN vibration_intensity TEXT NOT NULL DEFAULT 'medium' CHECK (vibration_intensity IN ('low', 'medium', 'high'));
+      ALTER TABLE user_preferences ADD COLUMN pre_reminder_5m INTEGER NOT NULL DEFAULT 1 CHECK (pre_reminder_5m IN (0, 1));
+    `,
+  },
 ];

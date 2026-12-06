@@ -39,6 +39,9 @@ export default function RootLayout() {
     signUp,
     continueOffline,
     activeReminderBlock,
+    activeReminderIsPre5m,
+    reminderMode,
+    vibrationIntensity,
     checkDueReminders,
     dismissActiveReminder,
     completeTaskAndBlock,
@@ -94,8 +97,12 @@ export default function RootLayout() {
           updatedAt: nowIso,
           deletedAt: null,
         };
-        useRoutineStore.setState({ activeReminderBlock: block });
-        triggerLoudAlertEffects(block.title, { alarmStyle: state.alarmStyle });
+        useRoutineStore.setState({ activeReminderBlock: block, activeReminderIsPre5m: false });
+        triggerLoudAlertEffects(block.title, {
+          alarmStyle: state.alarmStyle,
+          reminderMode: state.reminderMode,
+          vibrationIntensity: state.vibrationIntensity,
+        });
       },
     );
     return unsubscribe;
@@ -191,6 +198,9 @@ export default function RootLayout() {
       <LoudReminderModal
         block={activeReminderBlock}
         themeMode={themeMode}
+        reminderMode={reminderMode}
+        vibrationIntensity={vibrationIntensity}
+        isPreReminder={activeReminderIsPre5m}
         onComplete={(block) => {
           dismissActiveReminder();
           if (block.taskId) {

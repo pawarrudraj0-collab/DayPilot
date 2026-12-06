@@ -1,12 +1,15 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { ScheduleBlockRecord } from '@/data/db';
+import type { ReminderMode, ScheduleBlockRecord, VibrationIntensity } from '@/data/db';
 import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 import { formatIsoToLocalAmPm } from '@/features/shared/timeFormat';
 
 export interface LoudReminderModalProps {
   block: ScheduleBlockRecord | null;
   themeMode?: ThemeMode;
+  reminderMode?: ReminderMode;
+  vibrationIntensity?: VibrationIntensity;
+  isPreReminder?: boolean;
   onComplete: (block: ScheduleBlockRecord) => void;
   onSnooze5m: (block: ScheduleBlockRecord) => void;
   onDismiss: () => void;
@@ -15,6 +18,9 @@ export interface LoudReminderModalProps {
 export function LoudReminderModal({
   block,
   themeMode = 'light',
+  reminderMode = 'loud_voice',
+  vibrationIntensity = 'medium',
+  isPreReminder = false,
   onComplete,
   onSnooze5m,
   onDismiss,
@@ -24,6 +30,13 @@ export function LoudReminderModal({
   }
 
   const palette = getThemePalette(themeMode);
+  const intensityLabel =
+    vibrationIntensity.charAt(0).toUpperCase() + vibrationIntensity.slice(1);
+  const modeLabel =
+    reminderMode === 'vibration_only'
+      ? `Vibration • ${intensityLabel}`
+      : 'Loud Reminder';
+  const badgeLabel = isPreReminder ? `5 MIN HEADS-UP • ${modeLabel}` : modeLabel.toUpperCase();
 
   return (
     <Modal visible animationType="fade" transparent onRequestClose={onDismiss}>
@@ -36,7 +49,9 @@ export function LoudReminderModal({
           ]}
         >
           <View style={[styles.badge, { backgroundColor: palette.accent }]}>
-            <Text style={[styles.badgeText, { color: palette.accentText }]}>REMINDER</Text>
+            <Text testID="loud-reminder-mode-label" style={[styles.badgeText, { color: palette.accentText }]}>
+              {badgeLabel}
+            </Text>
           </View>
 
           <Text style={[styles.title, { color: palette.text }]}>{block.title}</Text>

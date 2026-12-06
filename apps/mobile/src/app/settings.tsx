@@ -26,6 +26,9 @@ export default function SettingsScreen() {
     syncConflicts,
     themeMode,
     alarmStyle,
+    reminderMode,
+    vibrationIntensity,
+    preReminder5m,
     authMode,
     authEmail,
     loadRoutine,
@@ -35,6 +38,9 @@ export default function SettingsScreen() {
     clearSyncConflicts,
     toggleThemeMode,
     setAlarmStyle,
+    setReminderMode,
+    setVibrationIntensity,
+    setPreReminder5m,
     triggerTestLoudReminder,
     signOut,
   } = useRoutineStore();
@@ -84,10 +90,16 @@ export default function SettingsScreen() {
           apiConnectionStatus={apiConnectionStatus}
           themeMode={themeMode}
           alarmStyle={alarmStyle}
+          reminderMode={reminderMode}
+          vibrationIntensity={vibrationIntensity}
+          preReminder5m={preReminder5m}
           authMode={authMode}
           authEmail={authEmail}
           onToggleTheme={() => void toggleThemeMode()}
           onChangeAlarmStyle={(style) => void setAlarmStyle(style)}
+          onChangeReminderMode={(mode) => void setReminderMode(mode)}
+          onChangeVibrationIntensity={(intensity) => void setVibrationIntensity(intensity)}
+          onTogglePreReminder5m={(enabled) => void setPreReminder5m(enabled)}
           onTestLoudReminder={triggerTestLoudReminder}
           onSignOut={() => void signOut()}
           onCheckApiHealth={async () => {

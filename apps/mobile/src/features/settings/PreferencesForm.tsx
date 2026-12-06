@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 
-import type { AlarmStyle } from '@/data/db';
+import type { AlarmStyle, ReminderMode, VibrationIntensity } from '@/data/db';
 import { createZodResolver } from '@/features/shared/zodValidation';
 import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 import type { SyncConflictRecord, SyncStatus } from '@/data/sync';
@@ -39,10 +39,16 @@ export interface PreferencesFormProps {
   apiConnectionStatus?: string | null;
   themeMode?: ThemeMode;
   alarmStyle?: AlarmStyle;
+  reminderMode?: ReminderMode;
+  vibrationIntensity?: VibrationIntensity;
+  preReminder5m?: boolean;
   authMode?: 'pending' | 'authenticated' | 'offline';
   authEmail?: string | null;
   onToggleTheme?: () => void;
   onChangeAlarmStyle?: (style: AlarmStyle) => void;
+  onChangeReminderMode?: (mode: ReminderMode) => void;
+  onChangeVibrationIntensity?: (intensity: VibrationIntensity) => void;
+  onTogglePreReminder5m?: (enabled: boolean) => void;
   onTestLoudReminder?: () => void;
   onSignOut?: () => void;
   onCheckApiHealth?: () => Promise<void>;
@@ -65,10 +71,16 @@ export function PreferencesForm({
   apiConnectionStatus = null,
   themeMode = 'light',
   alarmStyle = 'loud_voice',
+  reminderMode = 'loud_voice',
+  vibrationIntensity = 'medium',
+  preReminder5m = true,
   authMode = 'offline',
   authEmail = null,
   onToggleTheme,
   onChangeAlarmStyle,
+  onChangeReminderMode,
+  onChangeVibrationIntensity,
+  onTogglePreReminder5m,
   onTestLoudReminder,
   onSignOut,
   onCheckApiHealth,
@@ -280,6 +292,108 @@ export function PreferencesForm({
               </Pressable>
             ))}
           </View>
+        ) : null}
+
+        <Text
+          testID="settings-active-reminder-mode"
+          style={[styles.guidanceText, { color: palette.text, fontWeight: '600' }]}
+        >
+          Active Alert Mode:{' '}
+          {reminderMode === 'vibration_only'
+            ? `Vibration Only (${vibrationIntensity.toUpperCase()})`
+            : 'Loud Reminder (Voice + Alarm)'}
+        </Text>
+
+        {onChangeReminderMode ? (
+          <View style={styles.alarmStyleRow}>
+            {(
+              [
+                { id: 'loud_voice', label: 'Loud Reminder' },
+                { id: 'vibration_only', label: 'Vibration Only' },
+              ] as const
+            ).map((opt) => (
+              <Pressable
+                key={opt.id}
+                testID={`btn-reminder-mode-${opt.id}`}
+                style={[
+                  styles.alarmChip,
+                  { borderColor: palette.border, backgroundColor: palette.surface },
+                  reminderMode === opt.id && {
+                    backgroundColor: palette.accent,
+                    borderColor: palette.accent,
+                  },
+                ]}
+                onPress={() => onChangeReminderMode(opt.id)}
+              >
+                <Text
+                  style={[
+                    styles.alarmChipText,
+                    { color: reminderMode === opt.id ? palette.accentText : palette.text },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {onChangeVibrationIntensity ? (
+          <View style={styles.alarmStyleRow}>
+            {(
+              [
+                { id: 'low', label: 'Vib: Low' },
+                { id: 'medium', label: 'Vib: Medium' },
+                { id: 'high', label: 'Vib: High' },
+              ] as const
+            ).map((opt) => (
+              <Pressable
+                key={opt.id}
+                testID={`btn-vibration-${opt.id}`}
+                style={[
+                  styles.alarmChip,
+                  { borderColor: palette.border, backgroundColor: palette.surface },
+                  vibrationIntensity === opt.id && {
+                    backgroundColor: palette.accent,
+                    borderColor: palette.accent,
+                  },
+                ]}
+                onPress={() => onChangeVibrationIntensity(opt.id)}
+              >
+                <Text
+                  style={[
+                    styles.alarmChipText,
+                    { color: vibrationIntensity === opt.id ? palette.accentText : palette.text },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {onTogglePreReminder5m ? (
+          <Pressable
+            testID="btn-toggle-pre-reminder-5m"
+            style={[
+              styles.alarmChip,
+              {
+                borderColor: preReminder5m ? palette.accent : palette.border,
+                backgroundColor: preReminder5m ? palette.accent : palette.surface,
+              },
+            ]}
+            onPress={() => onTogglePreReminder5m(!preReminder5m)}
+          >
+            <Text
+              style={[
+                styles.alarmChipText,
+                { color: preReminder5m ? palette.accentText : palette.text },
+              ]}
+            >
+              5-Min Advance Heads-Up: {preReminder5m ? 'On' : 'Off'}
+            </Text>
+          </Pressable>
         ) : null}
         {batteryGuidance.map((tip, index) => (
           <Text key={index} style={[styles.guidanceText, { color: palette.textMuted }]}>

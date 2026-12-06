@@ -83,9 +83,9 @@ describe('Phase 2 SQLite schema & repositories', () => {
     await closeDatabase();
   });
 
-  it('applies migration 1 idempotently and creates all tables', async () => {
+  it('applies migrations idempotently and creates all tables', async () => {
     const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
-    expect(versionRow?.user_version).toBe(1);
+    expect(versionRow?.user_version).toBe(2);
 
     const tables = await db.getAllAsync<{ name: string }>(
       `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
@@ -100,11 +100,11 @@ describe('Phase 2 SQLite schema & repositories', () => {
     ]);
 
     const secondPassVersion = await applyMigrations(db);
-    expect(secondPassVersion).toBe(1);
+    expect(secondPassVersion).toBe(2);
 
     await resetDatabase(db);
     const afterReset = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
-    expect(afterReset?.user_version).toBe(1);
+    expect(afterReset?.user_version).toBe(2);
   });
 
   it('upserts user preferences and enforces default_buffer_minutes >= 0', async () => {
@@ -297,7 +297,7 @@ describe('Phase 2 SQLite schema & repositories', () => {
       });
       expect(attempts).toBe(3);
       const versionRow = await webDb.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
-      expect(versionRow?.user_version).toBe(1);
+      expect(versionRow?.user_version).toBe(2);
 
       await closeDatabase();
       expoSqlite.openDatabaseAsync = async () => {

@@ -1,10 +1,26 @@
 import * as Speech from 'expo-speech';
 import { Platform, Vibration } from 'react-native';
 
-import type { AlarmStyle, ScheduleBlockRecord } from '@/data/db';
+import type {
+  AlarmStyle,
+  ReminderMode,
+  ScheduleBlockRecord,
+  VibrationIntensity,
+} from '@/data/db';
 
 const REMINDER_GRACE_WINDOW_MS = 30 * 60_000;
+const PRE_REMINDER_LEAD_MS = 5 * 60_000;
 const DEFAULT_REPEAT_INTERVAL_MS = 6_000;
+
+export function getVibrationPattern(intensity: VibrationIntensity): number[] {
+  if (intensity === 'low') {
+    return [0, 180, 350, 180];
+  }
+  if (intensity === 'high') {
+    return [0, 650, 150, 650, 150, 650, 150, 650];
+  }
+  return [0, 380, 220, 380, 220, 380];
+}
 
 let activeRepeatTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -35,6 +51,37 @@ export function findDueLoudReminderBlock(
     const withinGraceWindow = nowMs >= startMs && nowMs - startMs <= REMINDER_GRACE_WINDOW_MS;
 
     if (withinActiveBlock || withinGraceWindow) {
+      return block;
+    }
+  }
+
+  return null;
+}
+
+export function findDuePreReminderBlock(
+  blocks: ScheduleBlockRecord[],
+  dismissedPreIds: ReadonlySet<string>,
+  nowMs: number = Date.now(),
+): ScheduleBlockRecord | null {
+  const sorted = blocks
+    .slice()
+    .sort((a, b) => a.startAt.localeCompare(b.startAt) || a.id.localeCompare(b.id));
+
+  for (const block of sorted) {
+    if (block.deletedAt !== null || block.status !== 'planned') {
+      continue;
+    }
+    if (dismissedPreIds.has(block.id)) {
+      continue;
+    }
+
+    const startMs = Date.parse(block.startAt);
+    if (Number.isNaN(startMs)) {
+      continue;
+    }
+
+    const preStartMs = startMs - PRE_REMINDER_LEAD_MS;
+    if (nowMs >= preStartMs && nowMs < startMs) {
       return block;
     }
   }
@@ -74,8 +121,10 @@ function playWebBeep(gainPeak: number): void {
   }
 }
 
-function speakReminderTitle(title: string): void {
-  const spokenText = `${title} time. ${title} time.`;
+function speakReminderTitle(title: string, isPreReminder: boolean = false): void {
+  const spokenText = isPreReminder
+    ? `Starting in 5 minutes: ${title}.`
+    : `${title} time. ${title} time.`;
 
   try {
     if (typeof Speech?.speak === 'function') {
@@ -102,22 +151,42 @@ function speakReminderTitle(title: string): void {
   }
 }
 
-function fireSingleAlertCycle(title: string, alarmStyle: AlarmStyle): void {
+function fireSingleAlertCycle(
+  title: string,
+  alarmStyle: AlarmStyle,
+  reminderMode: ReminderMode,
+  vibrationIntensity: VibrationIntensity,
+  isPreReminder: boolean,
+): void {
+  const pattern =
+    reminderMode === 'loud_voice' && alarmStyle === 'gentle_chime'
+      ? [0, 250]
+      : getVibrationPattern(vibrationIntensity);
+
   try {
     if (typeof Vibration?.vibrate === 'function') {
-      Vibration.vibrate(
-        alarmStyle === 'gentle_chime' ? [0, 250] : [0, 450, 200, 450, 200, 450],
-      );
+      Vibration.vibrate(pattern);
+    }
+    if (
+      Platform.OS === 'web' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function'
+    ) {
+      navigator.vibrate(pattern);
     }
   } catch {
     // Ignore vibration errors on unsupported platforms
   }
 
+  if (reminderMode === 'vibration_only') {
+    return;
+  }
+
   if (alarmStyle === 'loud_voice') {
-    playWebBeep(0.95);
-    speakReminderTitle(title);
+    playWebBeep(isPreReminder ? 0.55 : 0.95);
+    speakReminderTitle(title, isPreReminder);
   } else if (alarmStyle === 'voice_only') {
-    speakReminderTitle(title);
+    speakReminderTitle(title, isPreReminder);
   } else if (alarmStyle === 'gentle_chime') {
     playWebBeep(0.35);
   }
@@ -125,6 +194,9 @@ function fireSingleAlertCycle(title: string, alarmStyle: AlarmStyle): void {
 
 export interface TriggerLoudAlertOptions {
   alarmStyle?: AlarmStyle;
+  reminderMode?: ReminderMode;
+  vibrationIntensity?: VibrationIntensity;
+  isPreReminder?: boolean;
   repeatIntervalMs?: number;
   maxRepeats?: number;
 }
@@ -136,6 +208,9 @@ export function triggerLoudAlertEffects(
   stopLoudAlertEffects();
 
   const alarmStyle = options.alarmStyle ?? 'loud_voice';
+  const reminderMode = options.reminderMode ?? 'loud_voice';
+  const vibrationIntensity = options.vibrationIntensity ?? 'medium';
+  const isPreReminder = options.isPreReminder ?? false;
   const repeatIntervalMs = options.repeatIntervalMs ?? DEFAULT_REPEAT_INTERVAL_MS;
   const maxRepeats =
     options.maxRepeats !== undefined && options.maxRepeats > 0
@@ -143,7 +218,7 @@ export function triggerLoudAlertEffects(
       : Number.POSITIVE_INFINITY;
 
   let cycleCount = 1;
-  fireSingleAlertCycle(title, alarmStyle);
+  fireSingleAlertCycle(title, alarmStyle, reminderMode, vibrationIntensity, isPreReminder);
 
   if (maxRepeats <= 1) {
     return;
@@ -158,7 +233,7 @@ export function triggerLoudAlertEffects(
       return;
     }
     cycleCount += 1;
-    fireSingleAlertCycle(title, alarmStyle);
+    fireSingleAlertCycle(title, alarmStyle, reminderMode, vibrationIntensity, isPreReminder);
   }, repeatIntervalMs);
 }
 

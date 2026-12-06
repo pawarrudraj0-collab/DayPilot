@@ -15,6 +15,7 @@ export interface NotificationCandidate {
   title: string;
   triggerAt: string;
   channelId: string;
+  isPreReminder?: boolean;
 }
 
 export interface ReconciliationSummary {

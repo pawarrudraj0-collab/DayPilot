@@ -12,6 +12,8 @@ export type SyncOperation = 'create' | 'update' | 'delete';
 export type SyncQueueStatus = 'pending' | 'in_flight' | 'acked' | 'failed';
 
 export type AlarmStyle = 'loud_voice' | 'voice_only' | 'gentle_chime';
+export type ReminderMode = 'loud_voice' | 'vibration_only';
+export type VibrationIntensity = 'low' | 'medium' | 'high';
 
 export interface UserPreferences {
   id: string;
@@ -22,6 +24,9 @@ export interface UserPreferences {
   notificationsEnabled: boolean;
   themeMode: 'light' | 'dark';
   alarmStyle: AlarmStyle;
+  reminderMode: ReminderMode;
+  vibrationIntensity: VibrationIntensity;
+  preReminder5m: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -36,6 +41,9 @@ export interface UpsertUserPreferencesInput {
   notificationsEnabled?: boolean;
   themeMode?: 'light' | 'dark';
   alarmStyle?: AlarmStyle;
+  reminderMode?: ReminderMode;
+  vibrationIntensity?: VibrationIntensity;
+  preReminder5m?: boolean;
 }
 
 export interface RecurrenceRuleRecord {
