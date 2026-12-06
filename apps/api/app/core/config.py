@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     gemini_architect_fallback_model: str = "gemini-3.8-flash"
     ai_rate_limit_per_minute: int = 20
     enable_push_dispatch_loop: bool = False
+    cron_secret: str = ""
     cors_origins: str = "http://localhost:8081,http://localhost:19006"
 
     @property

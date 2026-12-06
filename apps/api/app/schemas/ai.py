@@ -6,7 +6,9 @@ from pydantic import BaseModel, Field
 class ParseTaskRequest(BaseModel):
     text: str = Field(min_length=1, max_length=500)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
-    reference_date: str | None = Field(default=None, max_length=32)
+    reference_date: str | None = Field(
+        default=None, max_length=32, pattern=r"^\d{4}-\d{2}-\d{2}$"
+    )
 
 
 class TaskProposal(BaseModel):
@@ -54,9 +56,15 @@ class ProposeRescheduleResponse(BaseModel):
 class RoutineArchitectRequest(BaseModel):
     transcript: str = Field(min_length=1, max_length=4000)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
-    reference_date: str | None = Field(default=None, max_length=32)
-    wake_time: str | None = Field(default="06:00", max_length=5)
-    sleep_time: str | None = Field(default="22:30", max_length=5)
+    reference_date: str | None = Field(
+        default=None, max_length=32, pattern=r"^\d{4}-\d{2}-\d{2}$"
+    )
+    wake_time: str | None = Field(
+        default="06:00", max_length=5, pattern=r"^([01]\d|2[0-3]):[0-5]\d$"
+    )
+    sleep_time: str | None = Field(
+        default="22:30", max_length=5, pattern=r"^([01]\d|2[0-3]):[0-5]\d$"
+    )
     existing_anchors: list[str] = Field(default_factory=list, max_length=30)
 
 
@@ -101,7 +109,7 @@ class RoutineArchitectResponse(BaseModel):
 
 
 class TranscribeAudioRequest(BaseModel):
-    audio_base64: str = Field(min_length=1, max_length=15_000_000)
+    audio_base64: str = Field(min_length=1, max_length=8_000_000)
     mime_type: str = Field(default="audio/m4a", min_length=3, max_length=64)
 
 

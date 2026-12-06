@@ -77,8 +77,8 @@ export function SpeakMyDayModal({
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   useEffect(() => {
-    if (visible && initialTranscript && !transcript.trim()) {
-      setTranscript(initialTranscript);
+    if (visible && initialTranscript) {
+      setTranscript((prev) => (prev.trim() ? prev : initialTranscript));
     }
     if (!visible && recognitionRef.current) {
       try {
@@ -88,7 +88,7 @@ export function SpeakMyDayModal({
       }
       setIsListening(false);
     }
-  }, [visible, initialTranscript, transcript]);
+  }, [visible, initialTranscript]);
 
   const handleToggleVoice = () => {
     if (isListening && recognitionRef.current) {

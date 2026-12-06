@@ -1248,10 +1248,14 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     const { preferences, bedtimeCheckInVisible, bedtimePromptedDateIso } = get();
     const now = new Date(nowMs);
     const todayKey = toLocalDateString(now);
-    const persistedDate =
-      typeof localStorage !== 'undefined'
-        ? localStorage.getItem('daypilot_bedtime_prompted_date')
-        : null;
+    let persistedDate: string | null = null;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        persistedDate = localStorage.getItem('daypilot_bedtime_prompted_date');
+      } catch {
+        persistedDate = null;
+      }
+    }
 
     if (
       bedtimeCheckInVisible ||

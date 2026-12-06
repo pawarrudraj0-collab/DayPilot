@@ -222,3 +222,22 @@ def test_transcribe_endpoint_ok_and_fallback() -> None:
         assert res.json()["transcript"] == "Wake up at 6 AM and study"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_routine_architect_rejects_invalid_dates_and_times() -> None:
+    client = TestClient(app)
+    token = _make_jwt("architect-user-4")
+
+    res_bad_wake = client.post(
+        "/v1/ai/routine-architect",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"transcript": "Study", "wake_time": "25:99"},
+    )
+    assert res_bad_wake.status_code == 422
+
+    res_bad_ref = client.post(
+        "/v1/ai/routine-architect",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"transcript": "Study", "reference_date": "not-a-date"},
+    )
+    assert res_bad_ref.status_code == 422

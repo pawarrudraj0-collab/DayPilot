@@ -11,8 +11,13 @@ export function toLocalDateString(date: Date): string {
 }
 
 export function getTomorrowDateIso(todayIso: string): string {
-  const [y, m, d] = todayIso.split('-').map(Number);
-  const next = new Date(y, m - 1, d + 1);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayIso.trim());
+  if (!match) {
+    const fallback = new Date();
+    fallback.setDate(fallback.getDate() + 1);
+    return toLocalDateString(fallback);
+  }
+  const next = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1);
   return toLocalDateString(next);
 }
 
@@ -21,13 +26,18 @@ export function isWithinBedtimeWindow(
   sleepMinuteOfDay: number,
   graceMinutes: number = 90,
 ): boolean {
+  if (Number.isNaN(now.getTime())) {
+    return false;
+  }
+  const safeSleep = Math.max(0, Math.min(1439, Math.floor(sleepMinuteOfDay)));
+  const safeGrace = Math.max(1, Math.min(720, Math.floor(graceMinutes)));
   const currentMin = now.getHours() * 60 + now.getMinutes();
-  const endMin = sleepMinuteOfDay + graceMinutes;
+  const endMin = safeSleep + safeGrace;
   if (endMin < 1440) {
-    return currentMin >= sleepMinuteOfDay && currentMin < endMin;
+    return currentMin >= safeSleep && currentMin < endMin;
   }
   const wrappedEnd = endMin % 1440;
-  return currentMin >= sleepMinuteOfDay || currentMin < wrappedEnd;
+  return currentMin >= safeSleep || currentMin < wrappedEnd;
 }
 
 export function buildTodayBaselineSummary(

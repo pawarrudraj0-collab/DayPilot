@@ -196,4 +196,15 @@ describe('End-to-end daily loop', () => {
     fireEvent.press(getByTestId('btn-some-changes-tomorrow'));
     expect(onSomeChangesVoice).toHaveBeenCalledTimes(1);
   });
+
+  it('handles midnight bedtime wrap-around and invalid date fallback safely', () => {
+    // Sleep time 23:30 with 90m grace -> 00:15 next day is still within bedtime window
+    const lateSleepMin = 23 * 60 + 30;
+    const afterMidnight = new Date(2026, 11, 7, 0, 15, 0);
+    expect(isWithinBedtimeWindow(afterMidnight, lateSleepMin, 90)).toBe(true);
+
+    // Invalid date input falls back to valid YYYY-MM-DD instead of NaN-NaN-NaN
+    const fallbackTomorrow = getTomorrowDateIso('invalid-date');
+    expect(fallbackTomorrow).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
 });

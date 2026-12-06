@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class RegisterPushTokenRequest(BaseModel):
-    expo_push_token: str = Field(min_length=1, max_length=255)
+    expo_push_token: str = Field(min_length=10, max_length=255, pattern=r"^[^\s]+$")
     platform: Literal["android", "ios", "web"]
     device_name: str | None = Field(default=None, max_length=120)
 
@@ -16,7 +16,7 @@ class RegisterPushTokenResponse(BaseModel):
 
 
 class DispatchDueRequest(BaseModel):
-    now_iso: str | None = None
+    now_iso: str | None = Field(default=None, max_length=64)
     window_minutes: int = Field(default=5, ge=1, le=60)
 
 
