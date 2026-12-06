@@ -356,6 +356,7 @@ export async function generateRoutineArchitectPlan(params: {
 export function variantToSaveTaskInputs(
   plan: RoutineArchitectPlan,
   variantId: 'option_a' | 'option_b',
+  targetDate?: string,
 ): SaveTaskInput[] {
   const variant = plan.variants.find((v) => v.id === variantId) ?? plan.variants[0];
   const items = variant ? variant.items : [...plan.fixed_blocks, ...plan.flexible_tasks];
@@ -367,6 +368,7 @@ export function variantToSaveTaskInputs(
     category: item.category ?? undefined,
     isFixed: item.is_fixed && Boolean(item.fixed_start_time),
     fixedStartTime: item.fixed_start_time ?? undefined,
+    targetDateIso: targetDate,
     loudReminder: true,
   }));
 
@@ -378,6 +380,7 @@ export function variantToSaveTaskInputs(
       category: 'hydration',
       isFixed: true,
       fixedStartTime: water.time,
+      targetDateIso: targetDate,
       loudReminder: true,
     });
   }

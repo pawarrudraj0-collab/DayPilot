@@ -36,6 +36,9 @@ export interface SpeakMyDayModalProps {
   visible: boolean;
   timezone: string;
   referenceDate: string;
+  targetDate?: string;
+  planningLabel?: string;
+  initialTranscript?: string;
   wakeTime?: string;
   sleepTime?: string;
   existingAnchors?: string[];
@@ -52,6 +55,9 @@ export function SpeakMyDayModal({
   visible,
   timezone,
   referenceDate,
+  targetDate,
+  planningLabel,
+  initialTranscript,
   wakeTime,
   sleepTime,
   existingAnchors,
@@ -61,7 +67,7 @@ export function SpeakMyDayModal({
   onApprovePlan,
 }: SpeakMyDayModalProps) {
   const palette = getThemePalette(themeMode);
-  const [transcript, setTranscript] = useState('');
+  const [transcript, setTranscript] = useState(initialTranscript ?? '');
   const [isListening, setIsListening] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
@@ -71,6 +77,9 @@ export function SpeakMyDayModal({
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   useEffect(() => {
+    if (visible && initialTranscript && !transcript.trim()) {
+      setTranscript(initialTranscript);
+    }
     if (!visible && recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -79,7 +88,7 @@ export function SpeakMyDayModal({
       }
       setIsListening(false);
     }
-  }, [visible]);
+  }, [visible, initialTranscript, transcript]);
 
   const handleToggleVoice = () => {
     if (isListening && recognitionRef.current) {
@@ -138,7 +147,7 @@ export function SpeakMyDayModal({
       const result = await generateRoutineArchitectPlan({
         transcript,
         timezone,
-        referenceDate,
+        referenceDate: targetDate ?? referenceDate,
         wakeTime,
         sleepTime,
         existingAnchors,
@@ -160,7 +169,7 @@ export function SpeakMyDayModal({
     if (!plan) return;
     setIsApproving(true);
     try {
-      const items = variantToSaveTaskInputs(plan, selectedVariant);
+      const items = variantToSaveTaskInputs(plan, selectedVariant, targetDate);
       await onApprovePlan(items);
       setPlan(null);
       setTranscript('');
@@ -177,7 +186,9 @@ export function SpeakMyDayModal({
       <View style={styles.backdrop}>
         <View style={[styles.sheet, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <ScrollView contentContainerStyle={styles.scrollContent}>
-            <Text style={[styles.title, { color: palette.text }]}>Speak My Day</Text>
+            <Text style={[styles.title, { color: palette.text }]}>
+              {planningLabel ?? 'Speak My Day'}
+            </Text>
             <Text style={[styles.subtitle, { color: palette.textMuted }]}>
               Describe your wake-up, classes or work, evening tasks, and water goal. Review Option A
               or B before anything is scheduled.

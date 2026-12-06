@@ -54,6 +54,7 @@ export default function TodayScreen() {
     cancelPendingProposal,
     toggleThemeMode,
     rolloverUnfinishedToTomorrow,
+    openBedtimeCheckIn,
     syncNow,
     clearError,
   } = useRoutineStore();
@@ -237,6 +238,20 @@ export default function TodayScreen() {
           }}
         />
 
+        <Pressable
+          testID="btn-plan-tomorrow"
+          style={[
+            styles.planTomorrowButton,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}
+          onPress={openBedtimeCheckIn}
+        >
+          <Text style={[styles.planTomorrowTitle, { color: palette.text }]}>
+            End Day / Plan Tomorrow
+          </Text>
+          <Text style={[styles.planTomorrowSub, { color: palette.accent }]}>Bedtime Check-In</Text>
+        </Pressable>
+
         {!isLoading && !hasCompletedOnboarding ? (
           <View style={styles.onboardingCard}>
             <Text style={styles.onboardingTitle}>Welcome to DayPilot</Text>
@@ -384,6 +399,23 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     overflow: 'hidden',
+  },
+  planTomorrowButton: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  planTomorrowTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  planTomorrowSub: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   primaryButton: {
     backgroundColor: '#2563eb',

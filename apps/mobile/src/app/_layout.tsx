@@ -10,7 +10,13 @@ import {
 } from '@/data/sync';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { IntroSplash } from '@/features/auth/IntroSplash';
+import { SpeakMyDayModal } from '@/features/assistant/SpeakMyDayModal';
 import { getThemePalette } from '@/features/shared/theme';
+import {
+  BedtimeCheckInModal,
+  getTomorrowDateIso,
+  toLocalDateString,
+} from '@/features/timeline/BedtimeCheckInModal';
 import { LoudReminderModal } from '@/features/timeline/LoudReminderModal';
 import {
   initializeNotificationPlatform,
@@ -38,6 +44,17 @@ export default function RootLayout() {
     completeTaskAndBlock,
     requestSlipBlock,
     syncNow,
+    preferences,
+    blocks,
+    saveTask,
+    bedtimeCheckInVisible,
+    speakTomorrowVisible,
+    speakTomorrowContext,
+    checkBedtimePrompt,
+    dismissBedtimeCheckIn,
+    openSpeakTomorrowWithChanges,
+    closeSpeakTomorrow,
+    cloneRoutineToTomorrow,
   } = useRoutineStore();
 
   const [introDone, setIntroDone] = useState(false);
@@ -90,10 +107,15 @@ export default function RootLayout() {
     }
 
     checkDueReminders();
-    const interval = setInterval(() => checkDueReminders(), 15_000);
+    checkBedtimePrompt();
+    const interval = setInterval(() => {
+      checkDueReminders();
+      checkBedtimePrompt();
+    }, 15_000);
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         checkDueReminders();
+        checkBedtimePrompt();
         if (authMode === 'authenticated') {
           void syncNow();
         }
@@ -104,7 +126,7 @@ export default function RootLayout() {
       clearInterval(interval);
       appStateSub.remove();
     };
-  }, [introDone, authMode, checkDueReminders, syncNow]);
+  }, [introDone, authMode, checkDueReminders, checkBedtimePrompt, syncNow]);
 
   useEffect(() => {
     if (authMode !== 'authenticated') {
@@ -182,6 +204,41 @@ export default function RootLayout() {
           }
         }}
         onDismiss={dismissActiveReminder}
+      />
+
+      <BedtimeCheckInModal
+        visible={bedtimeCheckInVisible}
+        todayIso={toLocalDateString(new Date())}
+        tomorrowIso={getTomorrowDateIso(toLocalDateString(new Date()))}
+        todayBlockCount={
+          blocks.filter(
+            (b) =>
+              b.deletedAt === null &&
+              toLocalDateString(new Date(b.startAt)) === toLocalDateString(new Date()),
+          ).length
+        }
+        themeMode={themeMode}
+        onSameRoutineTomorrow={async () => {
+          await cloneRoutineToTomorrow();
+        }}
+        onSomeChangesVoice={() => openSpeakTomorrowWithChanges()}
+        onDismiss={dismissBedtimeCheckIn}
+      />
+
+      <SpeakMyDayModal
+        visible={speakTomorrowVisible}
+        timezone={preferences?.timezone ?? 'UTC'}
+        referenceDate={getTomorrowDateIso(toLocalDateString(new Date()))}
+        targetDate={getTomorrowDateIso(toLocalDateString(new Date()))}
+        planningLabel={`Plan Tomorrow (${getTomorrowDateIso(toLocalDateString(new Date()))})`}
+        initialTranscript={speakTomorrowContext}
+        themeMode={themeMode}
+        onClose={closeSpeakTomorrow}
+        onApprovePlan={async (items) => {
+          for (const item of items) {
+            await saveTask(item);
+          }
+        }}
       />
     </>
   );

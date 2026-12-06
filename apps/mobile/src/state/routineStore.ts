@@ -48,6 +48,12 @@ import {
 import { captureError } from '@/platform/observability/errorReporter';
 import type { ThemeMode } from '@/features/shared/theme';
 import {
+  buildTodayBaselineSummary,
+  getTomorrowDateIso,
+  isWithinBedtimeWindow,
+  toLocalDateString,
+} from '@/features/timeline/BedtimeCheckInModal';
+import {
   getAccessToken,
   runSyncCycle,
   signInWithEmailPassword,
@@ -83,6 +89,7 @@ export interface SaveTaskInput {
   deadlineAt?: string | null;
   isFixed?: boolean;
   fixedStartTime?: string;
+  targetDateIso?: string;
   loudReminder?: boolean;
   recurrence?: {
     enabled: boolean;
@@ -256,6 +263,16 @@ export interface RoutineState {
   triggerTestLoudReminder: () => void;
   dismissActiveReminder: () => void;
   rolloverUnfinishedToTomorrow: (todayKey?: string) => Promise<number>;
+  bedtimeCheckInVisible: boolean;
+  bedtimePromptedDateIso: string | null;
+  speakTomorrowVisible: boolean;
+  speakTomorrowContext: string;
+  checkBedtimePrompt: (nowMs?: number) => void;
+  openBedtimeCheckIn: () => void;
+  dismissBedtimeCheckIn: () => void;
+  openSpeakTomorrowWithChanges: (todayKey?: string) => void;
+  closeSpeakTomorrow: () => void;
+  cloneRoutineToTomorrow: (todayKey?: string) => Promise<number>;
   clearError: () => void;
 }
 
@@ -283,6 +300,10 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   authInfoMessage: null,
   activeReminderBlock: null,
   dismissedReminderIds: [],
+  bedtimeCheckInVisible: false,
+  bedtimePromptedDateIso: null,
+  speakTomorrowVisible: false,
+  speakTomorrowContext: '',
 
   clearError: () => set({ error: null }),
 
@@ -447,6 +468,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     try {
       const db = await initializeDatabase();
       const { preferences, targetDateIso } = get();
+      const effectiveDateIso = input.targetDateIso ?? targetDateIso;
       const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       const timezone = preferences?.timezone ?? deviceTz;
 
@@ -458,7 +480,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
           {
             rrule,
             timezone,
-            dtstart: targetDateIso,
+            dtstart: effectiveDateIso,
           },
           db,
         );
@@ -501,7 +523,11 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       }
 
       if (input.isFixed && input.fixedStartTime) {
-        const startMs = resolveLocalDateTimeToUtcMs(targetDateIso, input.fixedStartTime, timezone);
+        const startMs = resolveLocalDateTimeToUtcMs(
+          effectiveDateIso,
+          input.fixedStartTime,
+          timezone,
+        );
         const endMs = startMs + input.estimatedMinutes * 60_000;
         const existingBlocks = await listScheduleBlocks(db);
         const existingFixed = existingBlocks.find((b) => b.taskId === savedTask.id);
@@ -1101,6 +1127,132 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       set({
         isLoading: false,
         error: err instanceof Error ? err.message : 'Failed to roll over unfinished blocks',
+      });
+      return 0;
+    }
+  },
+
+  checkBedtimePrompt: (nowMs: number = Date.now()) => {
+    const { preferences, bedtimeCheckInVisible, bedtimePromptedDateIso } = get();
+    const now = new Date(nowMs);
+    const todayKey = toLocalDateString(now);
+    const persistedDate =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('daypilot_bedtime_prompted_date')
+        : null;
+
+    if (
+      bedtimeCheckInVisible ||
+      bedtimePromptedDateIso === todayKey ||
+      persistedDate === todayKey
+    ) {
+      return;
+    }
+
+    const sleepMinute = preferences?.workEndMinute ?? 22 * 60 + 30;
+    if (!isWithinBedtimeWindow(now, sleepMinute)) {
+      return;
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('daypilot_bedtime_prompted_date', todayKey);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ bedtimeCheckInVisible: true, bedtimePromptedDateIso: todayKey });
+  },
+
+  openBedtimeCheckIn: () => set({ bedtimeCheckInVisible: true }),
+
+  dismissBedtimeCheckIn: () => {
+    const todayKey = toLocalDateString(new Date());
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('daypilot_bedtime_prompted_date', todayKey);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ bedtimeCheckInVisible: false, bedtimePromptedDateIso: todayKey });
+  },
+
+  openSpeakTomorrowWithChanges: (todayKey?: string) => {
+    const resolvedToday = todayKey ?? toLocalDateString(new Date());
+    const summary = buildTodayBaselineSummary(get().blocks, resolvedToday);
+    set({
+      bedtimeCheckInVisible: false,
+      speakTomorrowVisible: true,
+      speakTomorrowContext: summary,
+    });
+  },
+
+  closeSpeakTomorrow: () => set({ speakTomorrowVisible: false }),
+
+  cloneRoutineToTomorrow: async (todayKey?: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const db = await initializeDatabase();
+      const blocks = await listScheduleBlocks(db);
+      const resolvedToday = todayKey ?? toLocalDateString(new Date());
+      const tomorrowKey = getTomorrowDateIso(resolvedToday);
+      const [ty, tm, td] = tomorrowKey.split('-').map(Number);
+
+      const existingTomorrowKeys = new Set<string>();
+      for (const b of blocks) {
+        if (b.deletedAt !== null) continue;
+        const s = new Date(b.startAt);
+        if (Number.isNaN(s.getTime())) continue;
+        if (toLocalDateString(s) === tomorrowKey) {
+          const hhmm = `${String(s.getHours()).padStart(2, '0')}:${String(s.getMinutes()).padStart(2, '0')}`;
+          existingTomorrowKeys.add(`${b.title.trim().toLowerCase()}@${hhmm}`);
+        }
+      }
+
+      let clonedCount = 0;
+      for (const block of blocks) {
+        if (block.deletedAt !== null) continue;
+        const start = new Date(block.startAt);
+        const end = new Date(block.endAt);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+        if (toLocalDateString(start) !== resolvedToday) continue;
+
+        const hhmm = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+        const dedupeKey = `${block.title.trim().toLowerCase()}@${hhmm}`;
+        if (existingTomorrowKeys.has(dedupeKey)) continue;
+
+        const durationMs = Math.max(5 * 60_000, end.getTime() - start.getTime());
+        const nextStart = new Date(ty, tm - 1, td, start.getHours(), start.getMinutes(), 0, 0);
+        const nextEnd = new Date(nextStart.getTime() + durationMs);
+
+        await createScheduleBlock(
+          {
+            taskId: block.taskId,
+            title: block.title,
+            startAt: nextStart.toISOString(),
+            endAt: nextEnd.toISOString(),
+            status: 'planned',
+            isLocked: block.isLocked,
+          },
+          db,
+        );
+        existingTomorrowKeys.add(dedupeKey);
+        clonedCount += 1;
+      }
+
+      const updatedBlocks = await listScheduleBlocks(db);
+      set({
+        isLoading: false,
+        blocks: updatedBlocks,
+        bedtimeCheckInVisible: false,
+      });
+      await get().reconcileAllNotifications();
+      return clonedCount;
+    } catch (err) {
+      set({
+        isLoading: false,
+        error: err instanceof Error ? err.message : 'Failed to clone routine to tomorrow',
       });
       return 0;
     }

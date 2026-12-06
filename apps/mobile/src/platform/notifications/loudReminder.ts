@@ -5,7 +5,6 @@ import type { AlarmStyle, ScheduleBlockRecord } from '@/data/db';
 
 const REMINDER_GRACE_WINDOW_MS = 30 * 60_000;
 const DEFAULT_REPEAT_INTERVAL_MS = 6_000;
-const DEFAULT_MAX_REPEATS = 5;
 
 let activeRepeatTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -138,7 +137,10 @@ export function triggerLoudAlertEffects(
 
   const alarmStyle = options.alarmStyle ?? 'loud_voice';
   const repeatIntervalMs = options.repeatIntervalMs ?? DEFAULT_REPEAT_INTERVAL_MS;
-  const maxRepeats = Math.max(1, options.maxRepeats ?? DEFAULT_MAX_REPEATS);
+  const maxRepeats =
+    options.maxRepeats !== undefined && options.maxRepeats > 0
+      ? options.maxRepeats
+      : Number.POSITIVE_INFINITY;
 
   let cycleCount = 1;
   fireSingleAlertCycle(title, alarmStyle);
@@ -148,7 +150,7 @@ export function triggerLoudAlertEffects(
   }
 
   activeRepeatTimer = setInterval(() => {
-    if (cycleCount >= maxRepeats) {
+    if (Number.isFinite(maxRepeats) && cycleCount >= maxRepeats) {
       if (activeRepeatTimer) {
         clearInterval(activeRepeatTimer);
         activeRepeatTimer = null;

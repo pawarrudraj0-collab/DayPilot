@@ -66,7 +66,7 @@ export function LoudReminderModal({
               style={[styles.dismissBtn, { borderColor: palette.border }]}
               onPress={onDismiss}
             >
-              <Text style={[styles.secondaryText, { color: palette.textMuted }]}>Dismiss</Text>
+              <Text style={[styles.secondaryText, { color: palette.textMuted }]}>Stop Alarm</Text>
             </Pressable>
           </View>
         </View>
