@@ -11,6 +11,7 @@ import {
 } from '@/data/db';
 
 import {
+  LOUD_ALARM_CHANNEL_ID,
   NOTIFICATION_CATEGORY_ID,
   NOTIFICATION_CHANNEL_ID,
   type NotificationCandidate,
@@ -208,6 +209,9 @@ export async function reconcileNotifications(
           content: {
             title: `Upcoming: ${candidate.title}`,
             body: 'Scheduled block is starting now.',
+            sound: 'default',
+            priority: Notifications.AndroidNotificationPriority?.MAX ?? 'max',
+            vibrate: [0, 500, 250, 500],
             categoryIdentifier: NOTIFICATION_CATEGORY_ID,
             data: {
               scheduleBlockId: candidate.scheduleBlockId,
@@ -218,7 +222,7 @@ export async function reconcileNotifications(
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: new Date(candidate.triggerAt),
-            channelId: candidate.channelId,
+            channelId: LOUD_ALARM_CHANNEL_ID || candidate.channelId,
           },
         });
       }

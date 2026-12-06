@@ -16,6 +16,7 @@ import {
   initializeNotificationPlatform,
   registerExpoPushTokenIfSupported,
   registerNotificationResponseListener,
+  triggerLoudAlertEffects,
 } from '@/platform/notifications';
 import { useRoutineStore } from '@/state/routineStore';
 
@@ -55,7 +56,31 @@ export default function RootLayout() {
       }
     });
     void initializeNotificationPlatform();
-    const unsubscribe = registerNotificationResponseListener(() => loadRoutine());
+    const unsubscribe = registerNotificationResponseListener(
+      () => loadRoutine(),
+      (opened) => {
+        const state = useRoutineStore.getState();
+        const existing = opened.scheduleBlockId
+          ? state.blocks.find((b) => b.id === opened.scheduleBlockId)
+          : undefined;
+        const nowIso = new Date().toISOString();
+        const block = existing ?? {
+          id: opened.scheduleBlockId ?? `notif-${Date.now()}`,
+          taskId: opened.taskId ?? null,
+          title: opened.title,
+          startAt: nowIso,
+          endAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+          status: 'planned' as const,
+          isLocked: false,
+          version: 1,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+        };
+        useRoutineStore.setState({ activeReminderBlock: block });
+        triggerLoudAlertEffects(block.title, { alarmStyle: state.alarmStyle });
+      },
+    );
     return unsubscribe;
   }, [loadRoutine]);
 

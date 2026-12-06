@@ -88,8 +88,15 @@ export async function handleNotificationActionResponse(
   }
 }
 
+export interface OpenedNotificationBlock {
+  scheduleBlockId?: string;
+  taskId?: string | null;
+  title: string;
+}
+
 export function registerNotificationResponseListener(
   onActionHandled?: () => Promise<void> | void,
+  onOpenBlockReminder?: (block: OpenedNotificationBlock) => void,
 ): () => void {
   try {
     if (typeof Notifications.addNotificationResponseReceivedListener !== 'function') {
@@ -100,6 +107,20 @@ export function registerNotificationResponseListener(
       const rawData = response.notification.request.content.data as
         | { scheduleBlockId?: string; taskId?: string | null; title?: string }
         | undefined;
+
+      const defaultId =
+        Notifications.DEFAULT_ACTION_IDENTIFIER ?? 'expo.modules.notifications.actions.DEFAULT';
+      if (
+        onOpenBlockReminder &&
+        (response.actionIdentifier === defaultId || !response.actionIdentifier) &&
+        rawData?.title
+      ) {
+        onOpenBlockReminder({
+          scheduleBlockId: rawData.scheduleBlockId,
+          taskId: rawData.taskId ?? null,
+          title: rawData.title,
+        });
+      }
 
       void handleNotificationActionResponse({
         actionIdentifier: response.actionIdentifier,

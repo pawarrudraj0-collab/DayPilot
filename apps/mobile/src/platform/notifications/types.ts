@@ -1,4 +1,5 @@
 export const NOTIFICATION_CHANNEL_ID = 'daypilot-reminders';
+export const LOUD_ALARM_CHANNEL_ID = 'daypilot-loud-alarm';
 export const NOTIFICATION_CATEGORY_ID = 'daypilot-block-actions';
 
 export const NOTIFICATION_ACTION_COMPLETE = 'COMPLETE';

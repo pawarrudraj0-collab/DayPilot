@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ScheduleBlockRecord } from '@/data/db';
 import { parseQuickCaptureSmart } from '@/features/assistant/nlTaskParser';
 import { QuickCaptureSheet } from '@/features/assistant/QuickCaptureSheet';
+import { SpeakMyDayModal } from '@/features/assistant/SpeakMyDayModal';
 import { getThemePalette } from '@/features/shared/theme';
 import { TaskFormModal } from '@/features/tasks/TaskFormModal';
 import { DailyMomentumCard } from '@/features/timeline/DailyMomentumCard';
@@ -60,6 +61,7 @@ export default function TodayScreen() {
 
   const [taskModalVisible, setTaskModalVisible] = useState(false);
   const [quickCaptureVisible, setQuickCaptureVisible] = useState(false);
+  const [speakModalVisible, setSpeakModalVisible] = useState(false);
   const [quickText, setQuickText] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [editingTask, setEditingTask] = useState<Partial<SaveTaskInput> | null>(null);
@@ -177,6 +179,20 @@ export default function TodayScreen() {
           </View>
         </View>
 
+        <Pressable
+          testID="btn-speak-my-day"
+          style={[styles.speakHeroCard, { backgroundColor: palette.accent }]}
+          onPress={() => setSpeakModalVisible(true)}
+        >
+          <View style={styles.speakHeroTextWrap}>
+            <Text style={styles.speakHeroTitle}>Speak My Day</Text>
+            <Text style={styles.speakHeroSubtitle}>
+              Voice-first AI Routine Architect • Plan blocks, tasks & water goals in one go
+            </Text>
+          </View>
+          <Text style={styles.speakHeroAction}>Start</Text>
+        </Pressable>
+
         <View
           style={[
             styles.quickCaptureBar,
@@ -291,6 +307,20 @@ export default function TodayScreen() {
         onConfirm={() => void confirmPendingProposal()}
         onCancel={cancelPendingProposal}
       />
+
+      <SpeakMyDayModal
+        visible={speakModalVisible}
+        timezone={preferences?.timezone ?? 'UTC'}
+        referenceDate={targetDateIso}
+        existingAnchors={blocks.filter((b) => b.isLocked).map((b) => b.title)}
+        themeMode={themeMode}
+        onClose={() => setSpeakModalVisible(false)}
+        onApprovePlan={async (items) => {
+          for (const item of items) {
+            await saveTask(item);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -322,6 +352,38 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     gap: 8,
+  },
+  speakHeroCard: {
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  speakHeroTextWrap: {
+    flex: 1,
+    gap: 4,
+  },
+  speakHeroTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  speakHeroSubtitle: {
+    color: '#e2e8f0',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  speakHeroAction: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
   primaryButton: {
     backgroundColor: '#2563eb',

@@ -9,6 +9,7 @@ import { getThemePalette, type ThemeMode } from '@/features/shared/theme';
 import type { SyncConflictRecord, SyncStatus } from '@/data/sync';
 import {
   getAndroidBatteryOptimizationGuidance,
+  getNotificationRuntimeMode,
   type NotificationPermissionState,
 } from '@/platform/notifications';
 
@@ -78,6 +79,7 @@ export function PreferencesForm({
 }: PreferencesFormProps) {
   const palette = getThemePalette(themeMode);
   const batteryGuidance = getAndroidBatteryOptimizationGuidance();
+  const notificationRuntimeMode = getNotificationRuntimeMode();
   const {
     control,
     handleSubmit,
@@ -214,6 +216,15 @@ export function PreferencesForm({
       >
         <Text style={[styles.sectionHeading, { color: palette.text }]}>
           Android Notifications &amp; Reliability
+        </Text>
+        <Text
+          testID="notification-runtime-mode"
+          style={[styles.guidanceText, { color: palette.text, fontWeight: '600' }]}
+        >
+          Runtime Mode: {notificationRuntimeMode.modeLabel}
+        </Text>
+        <Text style={[styles.guidanceText, { color: palette.textMuted }]}>
+          {notificationRuntimeMode.description}
         </Text>
         <Text style={[styles.permissionStatus, { color: palette.textMuted }]}>
           Permission Status: {notificationPermission?.status ?? 'undetermined'}

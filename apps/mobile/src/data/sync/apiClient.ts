@@ -119,6 +119,33 @@ export function createSyncApiClient(baseUrl: string = resolveApiBaseUrl()): Sync
       return response.json();
     },
 
+    async architectRoutineWithAi(
+      token: string,
+      request: {
+        transcript: string;
+        timezone: string;
+        reference_date?: string;
+        wake_time?: string;
+        sleep_time?: string;
+        existing_anchors?: string[];
+      },
+    ): Promise<unknown> {
+      const response = await fetch(`${baseUrl}/v1/ai/routine-architect`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
+      });
+
+      if (!response.ok) {
+        throw new Error(`AI routine-architect failed with HTTP ${response.status}`);
+      }
+
+      return response.json();
+    },
+
     async registerDevicePushToken(
       token: string,
       request: { expo_push_token: string; platform: 'android' | 'ios' | 'web'; device_name?: string },

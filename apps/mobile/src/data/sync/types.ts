@@ -67,6 +67,17 @@ export interface SyncApiClient {
     token: string,
     request: { instruction: string; timezone: string; task_titles: string[] },
   ) => Promise<unknown>;
+  architectRoutineWithAi?: (
+    token: string,
+    request: {
+      transcript: string;
+      timezone: string;
+      reference_date?: string;
+      wake_time?: string;
+      sleep_time?: string;
+      existing_anchors?: string[];
+    },
+  ) => Promise<unknown>;
   registerDevicePushToken?: (
     token: string,
     request: { expo_push_token: string; platform: 'android' | 'ios' | 'web'; device_name?: string },
