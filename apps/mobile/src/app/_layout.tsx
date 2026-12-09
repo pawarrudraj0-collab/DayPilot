@@ -11,6 +11,7 @@ import {
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { IntroSplash } from '@/features/auth/IntroSplash';
 import { SpeakMyDayModal } from '@/features/assistant/SpeakMyDayModal';
+import { TabIcon } from '@/features/shared/TabIcon';
 import { getThemePalette } from '@/features/shared/theme';
 import {
   BedtimeCheckInModal,
@@ -189,9 +190,27 @@ export default function RootLayout() {
           tabBarInactiveTintColor: palette.textMuted,
         }}
       >
-        <Tabs.Screen name="index" options={{ title: 'Today' }} />
-        <Tabs.Screen name="planner" options={{ title: 'Planner' }} />
-        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        <Tabs.Screen
+          name="index"
+          options={{
+            title: 'Today',
+            tabBarIcon: ({ color, size }) => <TabIcon name="today" color={color} size={size} />,
+          }}
+        />
+        <Tabs.Screen
+          name="planner"
+          options={{
+            title: 'Planner',
+            tabBarIcon: ({ color, size }) => <TabIcon name="planner" color={color} size={size} />,
+          }}
+        />
+        <Tabs.Screen
+          name="settings"
+          options={{
+            title: 'Settings',
+            tabBarIcon: ({ color, size }) => <TabIcon name="settings" color={color} size={size} />,
+          }}
+        />
         <Tabs.Screen name="onboarding" options={{ href: null, title: 'Onboarding' }} />
       </Tabs>
 

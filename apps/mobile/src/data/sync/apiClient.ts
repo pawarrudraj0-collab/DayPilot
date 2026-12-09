@@ -74,6 +74,11 @@ export function createSyncApiClient(baseUrl: string = resolveApiBaseUrl()): Sync
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error(
+            'Sync unauthorized (HTTP 401) — session expired or backend SUPABASE_JWT_SECRET mismatch. Sign out and sign back in.',
+          );
+        }
         throw new Error(`Sync push failed with HTTP ${response.status}`);
       }
 
@@ -90,6 +95,11 @@ export function createSyncApiClient(baseUrl: string = resolveApiBaseUrl()): Sync
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error(
+            'Sync unauthorized (HTTP 401) — session expired or backend SUPABASE_JWT_SECRET mismatch. Sign out and sign back in.',
+          );
+        }
         throw new Error(`Sync pull failed with HTTP ${response.status}`);
       }
 
