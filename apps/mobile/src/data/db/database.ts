@@ -1,6 +1,7 @@
 import { openDatabaseAsync, openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
+import { createPureMemorySqliteAdapter } from './memorySqliteFallback';
 import { MIGRATIONS } from './migrations';
 
 const DEFAULT_DB_NAME = 'daypilot.db';
@@ -25,7 +26,7 @@ export function isOpfsLockError(error: unknown): boolean {
   return OPFS_LOCK_ERROR_FRAGMENTS.some((fragment) => message.includes(fragment));
 }
 
-function isTransientWebDbError(error: unknown): boolean {
+export function isTransientWebDbError(error: unknown): boolean {
   return isWebWorkerNotReadyError(error) || isOpfsLockError(error);
 }
 
@@ -88,12 +89,18 @@ async function openDatabaseWithWebSupport(dbName: string): Promise<SQLiteDatabas
 async function openInMemoryFallbackDatabase(): Promise<SQLiteDatabase> {
   if (Platform.OS === 'web' && typeof openDatabaseAsync === 'function') {
     try {
-      return await openDatabaseAsync(':memory:');
+      const mem = await openDatabaseAsync(':memory:');
+      await applyMigrations(mem);
+      return mem;
     } catch {
-      return openDatabaseSync(':memory:');
+      const pure = createPureMemorySqliteAdapter();
+      await applyMigrations(pure);
+      return pure;
     }
   }
-  return openDatabaseSync(':memory:');
+  const syncMem = openDatabaseSync(':memory:');
+  await applyMigrations(syncMem);
+  return syncMem;
 }
 
 export async function initializeDatabase(
@@ -105,7 +112,6 @@ export async function initializeDatabase(
     initializedDb = null;
     pendingInitPromise = null;
     const memDb = await openInMemoryFallbackDatabase();
-    await applyMigrations(memDb);
     dbInstance = memDb;
     initializedDb = memDb;
     usingInMemoryFallback = true;
@@ -139,9 +145,12 @@ export async function initializeDatabase(
         dbInstance = null;
         initializedDb = null;
 
-        if (Platform.OS === 'web' && isOpfsLockError(err) && attempt === maxRetries) {
+        if (
+          Platform.OS === 'web' &&
+          ((isOpfsLockError(err) && attempt >= Math.min(2, maxRetries)) ||
+            (isTransientWebDbError(err) && attempt === maxRetries))
+        ) {
           const memDb = await openInMemoryFallbackDatabase();
-          await applyMigrations(memDb);
           dbInstance = memDb;
           initializedDb = memDb;
           usingInMemoryFallback = true;

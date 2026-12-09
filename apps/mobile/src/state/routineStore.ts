@@ -9,7 +9,7 @@ import {
   createTask,
   getUserPreferences,
   initializeDatabase,
-  isOpfsLockError,
+  isTransientWebDbError,
   listRecurrenceRules,
   listScheduleBlocks,
   listTasks,
@@ -352,7 +352,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         blocks,
       });
     } catch (err) {
-      if (Platform.OS === 'web' && isOpfsLockError(err)) {
+      if (Platform.OS === 'web' && isTransientWebDbError(err)) {
         try {
           const fallbackDb = await initializeDatabase(undefined, { forceMemoryFallback: true });
           const [preferences, tasks, recurrenceRules, blocks] = await Promise.all([

@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
+import React from 'react';
 import { Platform } from 'react-native';
 
 function mockCreateNodeSqliteAdapter(): SQLiteDatabase {
@@ -63,6 +65,8 @@ import {
   listTasks,
 } from '@/data/db';
 import { clearWebAuthHash } from '@/data/sync';
+import { AuthScreen } from '@/features/auth/AuthScreen';
+import { useRoutineStore } from '@/state/routineStore';
 
 const OPFS_LOCK_MESSAGE =
   "Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Access Handles cannot be created if there is another open Access Handle or Writable stream associated with the same file.";
@@ -163,5 +167,27 @@ describe('Web OPFS lock resilience & auth hash cleanup', () => {
         (globalThis as { window?: unknown }).window = originalWindow;
       }
     }
+  });
+
+  it('recovers silently to pure-memory fallback on OPFS lock during startup and shows zero AuthScreen errors', async () => {
+    // Even if both daypilot.db and :memory: wa-sqlite reject with OPFS lock, pure-memory fallback succeeds
+    mockOpenDatabaseAsync.mockImplementation(async () => {
+      throw new Error(OPFS_LOCK_MESSAGE);
+    });
+
+    await useRoutineStore.getState().loadRoutine();
+    expect(useRoutineStore.getState().error).toBeNull();
+    expect(isUsingInMemoryFallback()).toBe(true);
+
+    const { queryByTestId } = await render(
+      React.createElement(AuthScreen, {
+        error: useRoutineStore.getState().error,
+        onSignIn: async () => {},
+        onSignUp: async () => {},
+        onContinueOffline: () => {},
+      }),
+    );
+
+    expect(queryByTestId('auth-error-banner')).toBeNull();
   });
 });
