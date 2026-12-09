@@ -12,16 +12,20 @@ from app.core.middleware import RequestIdAndErrorMiddleware
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    settings.validate_production_safety()
+    is_prod = settings.app_env.lower() == "production"
     app = FastAPI(
         title=settings.app_name,
         debug=settings.debug,
+        docs_url=None if is_prod and not settings.debug else "/docs",
+        redoc_url=None if is_prod and not settings.debug else "/redoc",
     )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Cron-Secret"],
     )
     app.add_middleware(RequestIdAndErrorMiddleware)
     app.include_router(health_router, prefix=settings.api_v1_prefix)

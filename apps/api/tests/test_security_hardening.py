@@ -4,10 +4,12 @@ import hmac
 import json
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.main import app
+from app.services.ai_service import AiService, get_ai_service
 from app.services.sync_service import SyncService, get_sync_service
 
 
@@ -163,5 +165,78 @@ def test_cross_user_isolation() -> None:
         )
         assert prefs_b.status_code == 200
         assert prefs_b.json()["default_buffer_minutes"] == 10
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_security_response_headers_attached() -> None:
+    client = TestClient(app)
+    res = client.get("/v1/health")
+    assert res.status_code == 200
+    assert res.headers.get("X-Content-Type-Options") == "nosniff"
+    assert res.headers.get("X-Frame-Options") == "DENY"
+    assert res.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    assert res.headers.get("Permissions-Policy") == "camera=(), geolocation=(), microphone=()"
+
+
+def test_production_config_refuses_insecure_defaults() -> None:
+    with pytest.raises(RuntimeError, match="DEBUG=true"):
+        Settings(
+            app_env="production",
+            debug=True,
+            supabase_jwt_secret="super-strong-production-secret-1234",
+            cors_origins="https://daypilot.app",
+        ).validate_production_safety()
+
+    with pytest.raises(RuntimeError, match="SUPABASE_JWT_SECRET"):
+        Settings(
+            app_env="production",
+            debug=False,
+            supabase_jwt_secret="dev-insecure-jwt-secret-change-in-prod",
+            cors_origins="https://daypilot.app",
+        ).validate_production_safety()
+
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        Settings(
+            app_env="production",
+            debug=False,
+            supabase_jwt_secret="super-strong-production-secret-1234",
+            cors_origins="*",
+        ).validate_production_safety()
+
+    # Valid production config passes cleanly
+    Settings(
+        app_env="production",
+        debug=False,
+        supabase_jwt_secret="super-strong-production-secret-1234",
+        cors_origins="https://daypilot.app",
+    ).validate_production_safety()
+
+
+def test_rate_limit_cannot_be_bypassed_by_forwarded_for() -> None:
+    secret = get_settings().supabase_jwt_secret
+    token = _make_jwt({"sub": "rate-limit-user", "exp": int(time.time()) + 300}, secret)
+    limited_service = AiService(rate_limit_per_minute=2)
+    app.dependency_overrides[get_ai_service] = lambda: limited_service
+    client = TestClient(app)
+    try:
+        r1 = client.post(
+            "/v1/ai/routine-architect",
+            headers={"Authorization": f"Bearer {token}", "X-Forwarded-For": "1.1.1.1"},
+            json={"transcript": "Study at 9 AM"},
+        )
+        r2 = client.post(
+            "/v1/ai/routine-architect",
+            headers={"Authorization": f"Bearer {token}", "X-Forwarded-For": "2.2.2.2"},
+            json={"transcript": "Study at 10 AM"},
+        )
+        r3 = client.post(
+            "/v1/ai/routine-architect",
+            headers={"Authorization": f"Bearer {token}", "X-Forwarded-For": "3.3.3.3"},
+            json={"transcript": "Study at 11 AM"},
+        )
+        assert r1.status_code == 200
+        assert r2.status_code == 200
+        assert r3.status_code == 429
     finally:
         app.dependency_overrides.clear()

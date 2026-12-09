@@ -26,6 +26,24 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    def validate_production_safety(self) -> None:
+        if self.app_env.lower() != "production":
+            return
+        if self.debug:
+            raise RuntimeError("Refusing to start in production with DEBUG=true")
+        if (
+            not self.supabase_jwt_secret
+            or self.supabase_jwt_secret == "dev-insecure-jwt-secret-change-in-prod"
+            or len(self.supabase_jwt_secret) < 16
+        ):
+            raise RuntimeError(
+                "Refusing to start in production with missing or insecure SUPABASE_JWT_SECRET"
+            )
+        if "*" in self.cors_origins_list:
+            raise RuntimeError(
+                "Refusing to start in production with wildcard CORS_ORIGINS='*'"
+            )
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
